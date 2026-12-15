@@ -79,7 +79,7 @@ def main():
     sources.mkdir(parents=True, exist_ok=True)
     digikit = checkout("digikit", sources)
     selache = checkout("selache", sources)
-    run("cargo", "build", "--release", "--locked", "-p", "selas", cwd=selache)
+    run("cargo", "build", "--release", "--locked", "-p", "selas", "-p", "selcc", "-p", "seld", cwd=selache)
     source = binutils_source(sources)
     build = prefix / "binutils-build"
     build.mkdir(exist_ok=True)

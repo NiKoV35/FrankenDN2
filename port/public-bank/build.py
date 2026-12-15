@@ -189,7 +189,7 @@ def build(args):
     print('Staging R012 identity', flush=True)
     doc = stage_identity(parent, work/'main', source)
     main = work/'main'
-    if args.target in ('R013', 'R014', 'R020', 'R022'):
+    if args.target in ('R013', 'R014', 'R020', 'R022', 'R027', 'R028'):
         print('Adding explicit sample-storage setup', flush=True)
         workspace = work/'rebuild/usb-research'
         for path in (source/'port/sample-storage/tree').rglob('*'):
@@ -207,7 +207,7 @@ def build(args):
                 cwd=workspace, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
         main = work/'sample-storage'
         doc = json.loads((main/'build-receipt.json').read_text())
-    if args.target in ('R014', 'R020', 'R022'):
+    if args.target in ('R014', 'R020', 'R022', 'R027', 'R028'):
         print('Adding checked sampler control fixes', flush=True)
         for path in (source/'port/sampler-fixes/tree').rglob('*'):
             if path.is_file():
@@ -240,7 +240,7 @@ def build(args):
         main = work/'sampler-fixes'
         doc = json.loads((main/'build-receipt.json').read_text())
     dsp = work/'rebuild/usb-research/dsp/section_7.bin'
-    if args.target in ('R020', 'R022'):
+    if args.target in ('R020', 'R022', 'R027', 'R028'):
         for revision, script in (
                 ('r015', 'build_dn2_audit_fixes_r015.py'),
                 ('r016', 'build_dn2_function_fixes_r016.py'),
@@ -271,6 +271,70 @@ def build(args):
                     *arguments], cwd=workspace, env=dsp_env, stdout=log,
                     stderr=subprocess.STDOUT, check=True)
             dsp = destination/'section_7.bin'
+        doc = json.loads((main/'build-receipt.json').read_text())
+    if args.target in ('R027', 'R028'):
+        print('Adding SEM filter R023-R027', flush=True)
+        selache = Path(paths['selas']).parent
+        for name in ('selcc', 'selas', 'seld'):
+            if not (selache/name).is_file():
+                raise ValueError(f'Missing {name}; rerun port/tools/bootstrap.py')
+        for path in (source/'port/sem-filter/tree').rglob('*'):
+            if path.is_file():
+                destination = workspace/path.relative_to(source/'port/sem-filter/tree')
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, destination)
+        sem_env = {**dsp_env, 'PYTHONPATH': env['PYTHONPATH'] + os.pathsep + os.pathsep.join(str(p) for p in (
+            source/'port/dsp/sources/scripts', source/'port/usb-research/tree/scripts',
+            source/'port/recorder/tree/scripts'))}
+        kernel = work/'sem'/'kernel'
+        with (work/'sem-kernel.log').open('w') as log:
+            subprocess.run([sys.executable, '-B', str(workspace/'scripts/build_dn2_sem_kernel.py'),
+                '--out', str(kernel), '--tools', str(selache)], cwd=workspace,
+                env=sem_env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        r024 = work/'sem'/'dsp-r024'
+        with (work/'sem-dsp-r024.log').open('w') as log:
+            subprocess.run([sys.executable, '-B', str(workspace/'scripts/build_dn2_sem_dsp.py'),
+                str(dsp), str(kernel), str(r024)], cwd=workspace,
+                env=sem_env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        r025 = work/'sem'/'dsp-r025'
+        with (work/'sem-dsp-r025.log').open('w') as log:
+            subprocess.run([sys.executable, '-B', str(workspace/'scripts/build_dn2_right_gate.py'),
+                str(r024/'section_7.bin'), str(r025)], cwd=workspace,
+                env=sem_env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        # The R026 graph tables read the R025 DSP from this fixed workspace path.
+        reference = workspace/'output/dn2-research/r025-right-gate-20261109/dsp'
+        reference.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(r025/'section_7.bin', reference/'section_7.bin')
+        for revision, script in (('r023', 'build_dn2_sem_filter_r023.py'),
+                                 ('r024', 'build_dn2_sem_efficiency_r024.py'),
+                                 ('r025', 'build_dn2_right_gate_r025.py'),
+                                 ('r026', 'build_dn2_sem_graph_r026.py'),
+                                 ('r027', 'build_dn2_sem_type_r027.py')):
+            print(f'Applying checked {revision.upper()} SEM changes', flush=True)
+            destination = work/'sem'/revision
+            with (work/(revision+'-sem.log')).open('w') as log:
+                subprocess.run([sys.executable, '-B', str(workspace/'scripts'/script),
+                    '--parent', str(main), '--out', str(destination)], cwd=workspace,
+                    env=sem_env, stdout=log, stderr=subprocess.STDOUT, check=True)
+            main = destination
+        dsp = r025/'section_7.bin'
+        doc = json.loads((main/'build-receipt.json').read_text())
+    if args.target == 'R028':
+        print('Adding R028 browser-open reset, sample persistence and +12 dB sample gain', flush=True)
+        destination = work/'sem'/'r028'
+        with (work/'r028-main.log').open('w') as log:
+            subprocess.run([sys.executable, '-B',
+                str(workspace/'scripts/build_dn2_browser_open_reset_r028.py'),
+                '--parent', str(main), '--out', str(destination)],
+                cwd=workspace, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+        main = destination
+        gain = work/'sem'/'dsp-r028'
+        with (work/'r028-dsp.log').open('w') as log:
+            subprocess.run([sys.executable, '-B',
+                str(workspace/'scripts/r028_sample_gain.py'),
+                str(dsp), str(gain)], cwd=workspace, env=env,
+                stdout=log, stderr=subprocess.STDOUT, check=True)
+        dsp = gain/'section_7.bin'
         doc = json.loads((main/'build-receipt.json').read_text())
     expected = release['outputs']
     for path, digest in ((main/'main-os.bin', expected['main_sha256']),

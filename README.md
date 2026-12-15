@@ -14,20 +14,23 @@ audio for Digitone II—alongside its stock synth Machines.**
 Play stereo samples chromatically, stretch and slice loops, record the main mix,
 and send individual tracks and effect returns to your DAW.
 
-**R027 is the current candidate; R012 remains the stable target.** R027 adds a
-**SEM filter**: a seventh filter type based on Faust's Oberheim state-variable
-model, sweeping low-pass → notch → high-pass with band-pass at TYPE 127. The
-FILTER page shows its computed response and LP · NOTCH · HP icons.
-[SEM filter guide](docs/sem-filter.md).
+**R028 is the current release candidate; R012 remains the stable target.** R028
+carries R027's **SEM filter** — a seventh filter type based on Faust's Oberheim
+state-variable model, sweeping low-pass → notch → high-pass with band-pass at
+TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER page
+([SEM filter guide](docs/sem-filter.md)) — and adds a browser-open popup fix,
+sample-Machine parameter persistence across Machine switches, and a +12 dB
+default sample playback gain.
 
 > [!IMPORTANT]
-> **USB audio is untested on R027.** It was reported broken on the unpublished
+> **USB audio is untested on the candidates.** It was reported broken on the unpublished
 > R023/R024 SEM builds, which overloaded the DSP. R025 changed the DSP to avoid
 > that overload, but USB audio has not been checked since. If you rely on USB
 > audio, stay on R012 until it is confirmed.
 
-R027 is owner-tested, not instrumented: the owner reports R025's audio working
-(no timing capture yet) and R026/R027's SEM displays matching their previews. It retains R022's sample
+R028 is owner-tested, not instrumented: the owner verified R028's popup fix,
+sample persistence and +12 dB gain on hardware, and earlier reports cover R025's
+audio (no timing capture yet) and R026/R027's SEM displays. It retains R022's sample
 autosave and SYN sample-menu fixes, whose hardware confirmation is still pending,
 and the earlier sampler, MIDI-control, SLICE persistence and cold-start
 fixes, plus R013's explicit sample-storage setup. Formatting, restart, Transfer
@@ -53,7 +56,7 @@ playable samples through Transfer after installation.
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
 [USB audio](#usb-audio-routing) · [Build](#build) ·
-[Release manifest](releases/r022.json)
+[Release manifest](releases/r028.json)
 
 ## First installation, step by step
 
@@ -236,6 +239,7 @@ not a claim of complete DT2 feature parity or exhaustive hardware validation.
 
 | Target | Status | Scope |
 | --- | --- | --- |
+| **R028** | Release candidate / exact build | R027's SEM filter plus the browser-open popup fix, sample-Machine persistence and +12 dB sample gain; owner hardware-verified; CLI build |
 | **R027** | Browser build / candidate | SEM filter with response graph and TYPE icons; right effects chain runs only for sampler voices; owner-tested, USB audio untested; browser build |
 | **R022** | Earlier candidate / exact build | Working-state sample autosave and SYN sample-menu repair; offline checks pass, hardware confirmation pending |
 | **R020** | Earlier candidate / exact build | Accumulated sampler fixes, MIDI controls, SLICE persistence and startup guard; targeted owner cold-boot check passed |
@@ -291,9 +295,9 @@ recovery image privately.
 
 ## Private inputs
 
-R027 and R022 require these two exact local inputs. The builders verify their
-sizes and SHA-256 hashes against the release manifest ([R027](releases/r027.json),
-[R022](releases/r022.json)).
+R028, R027 and R022 require these two exact local inputs. The builders verify their
+sizes and SHA-256 hashes against the release manifest ([R028](releases/r028.json),
+[R027](releases/r027.json), [R022](releases/r022.json)).
 
 | Input | Purpose |
 | --- | --- |
@@ -304,21 +308,23 @@ Obtain official firmware from Elektron and retain your own copies locally.
 The DT2 input is its **OS firmware**, not its factory sample library. These are
 build inputs for one DN2 update; a second instrument is not involved in building.
 
-**R027 and R022 need no private sample bank.** They generate silent compatibility data for
+**R028, R027 and R022 need no private sample bank.** They generate silent compatibility data for
 an unused legacy bank region. Load playable samples through Transfer after
 installation; see [sample loading](docs/samples.md).
 
 Exact historical targets R011, R008, R003 and T1E2 still require their original
 47,104-byte private test bank. That asset is not distributed and is not DT2
-factory content. Choose R027 for the current two-file candidate, or R012 for the
+factory content. Choose R028 for the current release candidate, or R012 for the
 stable two-file build when sample storage is already initialized.
 
 ## Build
 
 **R027 builds in the [browser patcher](https://armio.github.io/dn2-dt2-firmware-research/).**
-The command-line builder below reproduces targets up to R022. R023–R027 sources
-(SEM kernel, SHARC adapters and ColdFire revisions) are in
-[port/sem-filter](port/sem-filter/README.md) but are not yet wired into `build.py`.
+The command-line builder below reproduces targets up to R028. R023–R028 sources
+(SEM kernel, SHARC adapters, ColdFire revisions, the R028 popup/persistence and
+gain patches) are wired into `build.py` — see
+[port/sem-filter](port/sem-filter/README.md) and
+[port/sampler-fixes](port/sampler-fixes/README.md).
 
 Use macOS or Linux with Python 3.12+, Git, curl, Rust/Cargo, GNU Make, a host C
 compiler, Clang's preprocessor and zlib development headers. See
@@ -348,36 +354,38 @@ python tools/check_inputs.py \
 Resolve any missing-input or hash error before continuing. This check does not
 change the input files.
 
-### 3. Build the toolchain and R022
+### 3. Build the toolchain and R028
 
 ```sh
 python port/tools/bootstrap.py --prefix .toolchain --jobs 4
 python build.py \
   --dn2 /path/to/Digitone_II_OS1.11.syx \
   --dt2 /path/to/Digitakt_II_OS1.16.syx \
-  --out /private/builds/R022.syx
+  --out /private/builds/R028.syx
 ```
 
-The output must be **outside this repository**. Existing outputs are never
-overwritten. Intermediate firmware and diagnostic logs stay in the private
-temporary directory printed by the builder. Nothing is flashed automatically.
+`R028` is the default target, so `--target` can be omitted. The output must be
+**outside this repository**. Existing outputs are never overwritten. Intermediate
+firmware and diagnostic logs stay in the private temporary directory printed by
+the builder. Nothing is flashed automatically.
 
-Expected R022 output: **2,571,552 bytes**, SHA-256:
+Expected R028 output: **2,578,848 bytes**, SHA-256:
 
 ```text
-26b86845969df2ffb7fb0c5a7854b357ba68e8d105eb4074b060c9ceeaa855d1
+5ff90adfecb2c665bab66c153cf6d97b3e540788ea71bfd900313c893e4bc5c9
 ```
 
 The builder verifies MAIN, DSP and complete SysEx identities. The
-[R022 manifest](releases/r022.json) records the current output identity,
+[R028 manifest](releases/r028.json) records the current output identity,
 source-reproduction results and hardware
 validation limits.
 
-Use `--target R012` for the stable two-file build, or `--target R020`,
+Use `--target R027` for the SEM candidate that also builds in the browser,
+`--target R012` for the stable two-file build, or `--target R020`,
 `--target R014` and `--target R013` to reproduce earlier candidates.
 Use `--target R011`, `--target R008`, `--target R003` or `--target T1E2` only for
 historical exact reproduction. Those targets additionally require
-`--sample-bank /private/path/to/sample-bank.bin`. R022, R020, R014, R013 and R012
+`--sample-bank /private/path/to/sample-bank.bin`. R028, R027, R022, R020, R014, R013 and R012
 reject that option so a private bank cannot accidentally enter the new build.
 
 ## Documentation and contributions
@@ -391,6 +399,7 @@ reject that option so a private bank cannot accidentally enter the new build.
 | [Build tools](port/tools/README.md) | Pinned toolchain and local setup |
 | [Audit guide](docs/research-audits.md) | Offline checks and synthetic tests |
 | [Working-state and popup fixes](docs/research/2026-11-06-autosave.md) | R021/R022 defects, fixes, native-code evidence and hardware limits |
+| [R028 popup, persistence and gain](docs/research/2026-12-15-r028.md) | Sample-browser popup fix, sample persistence across Machine switches, +12 dB sample gain; root cause, fixes and hardware results |
 | [November 6 update](docs/research/2026-11-06.md) | R015–R020 fixes, cold-start regression, hardware results and remaining gaps |
 | [November 3 update](docs/research/2026-11-03.md) | Stable designation, project-change results and resolved sample report |
 | [Publication boundaries](docs/publication.md) | What belongs in this source-only repository |

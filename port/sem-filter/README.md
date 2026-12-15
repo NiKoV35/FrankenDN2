@@ -21,7 +21,8 @@ unchanged Faust-generated reference on the host.
 The DSP chain was rebuilt from these sources on 2026-11-11: kernel
 `b55266440e4e…`, R024 DSP `b5ba74131db8…` and R025 DSP `1b858714c2ef…`, all equal
 to the shipped images. These scripts use the same workspace layout and shared
-helpers as `port/dsp` and `port/sampler-fixes`; `build.py` does not run them yet.
+helpers as `port/dsp` and `port/sampler-fixes`; `build.py --target R027` runs them
+after the R022 stage (wired 2026-12-14).
 The browser recipe reproduces the exact R027 output from the two official OS files.
 
 Firmware-derived data tables and graphics stay out of the recipe: the SEM
