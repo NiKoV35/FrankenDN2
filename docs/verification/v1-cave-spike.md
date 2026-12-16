@@ -166,8 +166,16 @@ Mechanics (all within design-stated limits):
 
 - DEPACK writes the appended bytes at boot (they are part of the expanded
   tail); bootstrap stays at `0x403AA390`; the retargeted `jmp` at
-  `0x403AA3BA` becomes `4E F9 40 3A A3 C0` (jmp copier `0x403AA3C0`) —
-  6 bytes in place, same length as stock `4E F9 40 30 B9 80`.
+  `0x403AA3B8` becomes `4E F9 40 3A A3 C0` (jmp copier `0x403AA3C0`) —
+  6 bytes in place, same length as stock `4E F9 40 30 B9 80`. Verification:
+  the stock byte sequence occurs **exactly once** in the parent expanded
+  image, at `0x403AA3B8` (dump `403aa3b0: 4c d7 03 03 4f ef 00 10 4e f9 40
+  30 b9 80 00 00`); the former (incorrect) VA points two bytes into the
+  instruction, at the operand field `40 30 B9 80` — patching there would
+  leave the leftover stock opcode `4E F9` and the bootstrap would decode
+  `jmp $4EF9403A` (bricked boot). Tasks 6/8 must assert the stock bytes at
+  `0x403AA3B8` before writing (plan constant `BOOTSTRAP_JMP_VA`, corrected
+  in `c9b1a96`).
 - Wrapper expanded operand (offset 54, BE u32) = 721,316 = `0x000B01A4`
   (new expanded tail; limit 0x800000 — fine). Stored operand (offset 22)
   updated by re-compression (Task 6/8). New expanded tail: 717,932 →
@@ -189,8 +197,9 @@ Mechanics (all within design-stated limits):
 
 ## 6. Validated exclusion rule set for Task 7
 
-Encode exactly these (each with reason + source; `scan.py` docstring is the
-canonical statement):
+Encode exactly these (each with reason + source). This section is the
+canonical statement and is self-contained — the scratch spike scripts are
+throwaway and may be cleaned; do not rely on them for the rule text:
 
 - **X1** receipt copy sources: for each `build-receipt.json` `copies` entry,
   exclude `[source, source+bytes)`. (5 ranges; `ram_map.txt` has no in-image
@@ -208,11 +217,17 @@ canonical statement):
 - **X5** usbprobe `[0x402CF52C, 0x402CF8AC)`.
 - **X6** fn_new_map guard bands `[E, E+0x100)` for every first-column entry
   E in `fn_new_map.txt`.
-- **X7** pointer cross-check: exclude any run containing a 4-byte-aligned
-  word (anywhere in the image) whose value lands inside that same run. Also
-  compute the unaligned variant (first byte 0x40) for diligence. Binding:
-  mechanical, per the 0x467 lesson. Validated here: it caught 5 real
-  references dnfw missed (section 3b).
+- **X7** pointer cross-check: exclude any run containing a word whose value
+  lands inside that same run. A word counts in either form: (i) a
+  4-byte-aligned word, or (ii) an unaligned word whose first byte is `0x40`.
+  An unaligned-only hit ALSO excludes the run from CLEAN — that is the
+  validated pipeline's actual behavior and the only reading that reproduces
+  the §1 figures (aligned-only would give 135 runs / 35,353 B; aligned +
+  unaligned-only gives 102 / 22,695 B). All 33 unaligned-only runs happen
+  to also be dnfw stride-FAILs, so the final verdict is invariant, but the
+  rule must be encoded in full for the intermediate numbers to reproduce.
+  Binding: mechanical, per the 0x467 lesson. Validated here: the aligned
+  form caught 5 real references dnfw missed (section 3b).
 - **X8** dnfw classify gate: run must pass dnfw cavelib (`suspect_arrays` +
   `qualified_references`). Necessary, not sufficient.
 - **X9** semantic-scrutiny gate: every candidate gets a ±256 B context dump
