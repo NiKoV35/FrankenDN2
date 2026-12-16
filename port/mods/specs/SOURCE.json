@@ -1,0 +1,26 @@
+{
+ "dnfw_commit": "3e0a73f931d70447a13f8d573213a7d2d0f2f012",
+ "dnfw_repo": "~/IA/repos/dnfw",
+ "files": {
+  "directjump.json": {
+   "sha256": "16a7ec409c5dd70bc293ff7a2ea17b5744f72147c3b38d8a340d7781ddc106d1",
+   "source": "src/dnfw/mods/directjump_code.json"
+  },
+  "lfolength.json": {
+   "sha256": "9172002e3531f190588e1ea8fd7804bd49d3d8c3ce531f2bbf1dd419a35977e8",
+   "source": "src/dnfw/mods/lfolength_code.json"
+  },
+  "midiarp.json": {
+   "sha256": "d5db3933f7118d93488c404722bcbb80d38b45423bf53dbfe4fbebb9c15afbf9",
+   "source": "src/dnfw/mods/midiarp_code.json"
+  },
+  "reloadconfirm.json": {
+   "sha256": "abff125858f1386b0df9a09c5104a59ac42e457d92ff9f8373257a6a0626a152",
+   "source": "src/dnfw/mods/reloadconfirm_code.json"
+  },
+  "sendloop.json": {
+   "sha256": "07ee1bd24b36068935b69497dda589bcc9d3f83d406c5a10f5d859f9727f7d2e",
+   "source": "src/dnfw/mods/sendloop.py"
+  }
+ }
+}

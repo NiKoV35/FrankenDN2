@@ -1,0 +1,21 @@
+{
+ "os": "Digitone II 1.11",
+ "stock_length": 3192192,
+ "site": "0x400CF912",
+ "stock_hex": "42822248e280b0826f0e30bc800152825888315bfffe60ee",
+ "new_hex": "2248e280243c8001000045f30a006004341b20c2b5cb62f8",
+ "edits": [
+  {
+   "va": "0x400CF912",
+   "stock": "42822248e280b0826f0e30bc800152825888315bfffe60ee",
+   "new": "2248e280243c8001000045f30a006004341b20c2b5cb62f8",
+   "what": "sendloop: DSP frame-send copy loop, 7→4 instructions per word"
+  }
+ ],
+ "guards": [
+  {
+   "va": "0x400CF912",
+   "bytes": "42822248e280b0826f0e30bc800152825888315bfffe60ee"
+  }
+ ]
+}
