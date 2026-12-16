@@ -1,0 +1,221 @@
+"""V1.0 copier generators: objdump readback of the hand-assembled bytes.
+
+The generator output is only trustworthy if a real m68k disassembler reads it
+back as intended, so every structural assertion here goes through
+`objdump -D -b binary -m m68k:cfv4e --adjust-vma=<va>` (the skill's cfdis.sh
+convention; the toolchain's binutils under `.toolchain/paths.json`).
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+copier = _load_module('v1_copier', ROOT/'port/mods/copier.py')
+
+GRAFT = 0x4030B980
+# Spike §4 placement: the copier is appended at the new image end, the chunks
+# follow it. src = appended source extent, dst = stock chunk RAM VA, len = size.
+COPIER_VA = 0x403AA3C0
+EXTENTS = [
+    (0x403AA440, 0x46790000, 1196),   # directjump
+    (0x403AA8EC, 0x467B0000, 260),    # lfolength
+    (0x403AA9F0, 0x467D0000, 592),    # midiarp
+    (0x403AAC40, 0x467E0000, 1208),   # reloadconfirm
+]
+
+
+def _find_objdump():
+    """m68k objdump: repo toolchain first, then PATH (dnfw's AS_NAMES order)."""
+    try:
+        prefix = json.loads((ROOT/'.toolchain/paths.json').read_text())['binutils_prefix']
+    except (OSError, KeyError, ValueError):
+        prefix = None
+    if prefix:
+        candidate = Path(str(prefix) + 'objdump')
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    for name in ('m68k-linux-gnu-objdump', 'm68k-elf-objdump', 'm68k-none-elf-objdump'):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+OBJDUMP = _find_objdump()
+
+
+def _disasm(blob, va):
+    """Linear disassembly at `va`; returns [(addr, bytes_hex, mnemonic_text)]."""
+    if OBJDUMP is None:
+        raise AssertionError('no m68k objdump found')
+    with tempfile.TemporaryDirectory(prefix='dn2-v1-copier-') as tmp:
+        path = Path(tmp)/'blob.bin'
+        path.write_bytes(blob)
+        proc = subprocess.run(
+            [OBJDUMP, '-D', '-b', 'binary', '-m', 'm68k:cfv4e',
+             f'--adjust-vma={va:#x}', str(path)],
+            capture_output=True, text=True, check=True)
+    out = []
+    for line in proc.stdout.splitlines():
+        m = re.match(r'^\s*([0-9a-f]+):\s+(.*)$', line)
+        if m is None:
+            continue
+        addr = int(m.group(1), 16)
+        tokens = m.group(2).split()
+        hexes = []
+        for token in tokens:                      # objdump prints 2/4-hex-digit byte groups
+            if re.fullmatch(r'[0-9a-fA-F]{2}|[0-9a-fA-F]{4}', token):
+                hexes.append(token)
+            else:
+                break
+        out.append((addr, ''.join(hexes).lower(), ' '.join(tokens[len(hexes):])))
+    if not out:
+        raise AssertionError(f'objdump produced no instructions:\n{proc.stdout}')
+    return out
+
+
+def _jmp_target(text):
+    """Hex target of a `jmp` line, or None."""
+    m = re.match(r'^jmp\s+(?:0x)?([0-9a-f]+)\b', text)
+    return int(m.group(1), 16) if m else None
+
+
+def _packed_table(extents):
+    return b''.join(struct.pack('>III', src, dst, length) for src, dst, length in extents)
+
+
+class V1CopierGenerate(unittest.TestCase):
+    """generate(): table-driven copy copier for the four real chunk extents."""
+
+    def test_size_and_alignment_four_real_extents(self):
+        blob = copier.generate(EXTENTS)
+        self.assertIsInstance(blob, bytes)
+        self.assertLessEqual(len(blob), 128)
+        self.assertEqual(len(blob) % 4, 0)
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_table_is_consecutive_be_longwords_in_order(self):
+        blob = copier.generate(EXTENTS)
+        packed = _packed_table(EXTENTS)
+        self.assertIn(packed, blob)
+        tbl = blob.index(packed)
+        self.assertEqual(tbl % 4, 0)               # longwords 4-aligned at a 4-aligned VA
+        for i, extent in enumerate(EXTENTS):
+            self.assertEqual(struct.unpack_from('>III', blob, tbl + 12*i), extent)
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_copy_loop_and_last_code_instruction_is_jmp_to_graft(self):
+        blob = copier.generate(EXTENTS)
+        packed = _packed_table(EXTENTS)
+        tbl_off = blob.index(packed)
+        ins = _disasm(blob, COPIER_VA)
+        # The copy loop instruction (GNU spelling of move.l (%a0)+,(%a1)+).
+        self.assertTrue(any(re.match(r'^movel\s+%a0@\+\s*,\s*%a1@\+$', text)
+                            for _, _, text in ins),
+                        f'no move.l (%a0)+,(%a1)+ in disassembly:\n{ins}')
+        # Exactly one jmp to the graft; it is the last code instruction: only
+        # nops may sit between it and the table.
+        jmps = [(addr, text) for addr, _, text in ins
+                if _jmp_target(text) == GRAFT]
+        self.assertEqual(len(jmps), 1, f'expected one jmp to {GRAFT:#x}, got {jmps}')
+        jmp_addr = jmps[0][0]
+        self.assertLess(jmp_addr, COPIER_VA + tbl_off)
+        between = blob[jmp_addr - COPIER_VA + 6: tbl_off]
+        self.assertTrue(between == b'' or between == (b'\x4e\x71' * (len(between)//2)),
+                        f'bytes after the jmp are not nops: {between.hex()}')
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_degenerate_empty_extents_still_ends_with_jmp_to_graft(self):
+        blob = copier.generate([])
+        self.assertLessEqual(len(blob), 128)
+        self.assertEqual(len(blob) % 4, 0)
+        ins = _disasm(blob, COPIER_VA)
+        code = [(addr, text) for addr, _, text in ins if not text.startswith('nop')]
+        self.assertTrue(code, 'no instructions disassembled')
+        last_addr, last_text = code[-1]
+        self.assertEqual(_jmp_target(last_text), GRAFT,
+                         f'degenerate copier must end with jmp to graft, got: {code}')
+        # No fall-through: nothing but nops after the jmp.
+        jmp_idx = next(i for i, (_, _, t) in enumerate(ins) if _jmp_target(t) == GRAFT)
+        self.assertTrue(all(t.startswith('nop') for _, _, t in ins[jmp_idx + 1:]),
+                        f'non-nop bytes after the final jmp: {ins[jmp_idx + 1:]}')
+
+    def test_rejects_bad_extent_lengths(self):
+        for bad in ((0x403AA440, 0x46790000, 1195),      # not a multiple of 4
+                    (0x403AA440, 0x46790000, 0),         # zero length would loop forever
+                    (0x403AA440, 0x46790000, -4)):
+            with self.subTest(extent=bad):
+                with self.assertRaises(ValueError):
+                    copier.generate([bad])
+
+    def test_rejects_budget_overflow(self):
+        # 6 extents cannot fit the 128 B reservation (64 B code + 6*12 B table).
+        six = [(0x403AA440 + 12*i, 0x46790000 + 12*i, 4) for i in range(6)]
+        with self.assertRaises(ValueError):
+            copier.generate(six)
+
+
+class V1CopierFill(unittest.TestCase):
+    """generate_fill(): zone-proof pattern fill copier."""
+
+    def test_size_and_alignment_zone_proof(self):
+        blob = copier.generate_fill(0x46790000, 0x6000, 0xA5)
+        self.assertIsInstance(blob, bytes)
+        self.assertLessEqual(len(blob), 128)
+        self.assertEqual(len(blob) % 4, 0)
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_fill_disassembly(self):
+        blob = copier.generate_fill(0x46790000, 0x6000, 0xA5)
+        ins = _disasm(blob, COPIER_VA)
+        texts = [text for _, _, text in ins]
+        # Pattern load, word store loop, and the graft handoff.
+        self.assertTrue(any(re.match(r'^movel\s+#165,%d0$', t) for t in texts),
+                        f'no move.l #0xa5,%d0 in {texts}')
+        self.assertTrue(any(re.match(r'^movel\s+%d0,%a1@\+$', t) for t in texts),
+                        f'no store loop move.l %d0,(%a1)+ in {texts}')
+        self.assertTrue(any(re.match(r'^lea\s+(?:0x)?46790000\b.*,%a1$', t) for t in texts),
+                        f'no lea 0x46790000,%a1 in {texts}')
+        self.assertTrue(any(re.match(r'^movel\s+#6144,%d1$', t) for t in texts),
+                        f'no move.l #0x1800,%d1 in {texts}')   # 0x6000 // 4 words
+        # Last non-nop instruction is the jmp to the graft (no fall-through).
+        code = [(addr, t) for addr, _, t in ins if not t.startswith('nop')]
+        last_addr, last_text = code[-1]
+        self.assertEqual(_jmp_target(last_text), GRAFT,
+                         f'fill copier must end with jmp to graft, got: {code}')
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_zero_length_fill_still_ends_with_jmp_to_graft(self):
+        blob = copier.generate_fill(0x46790000, 0, 0xA5)
+        self.assertEqual(len(blob) % 4, 0)
+        ins = _disasm(blob, COPIER_VA)
+        code = [(addr, t) for addr, _, t in ins if not t.startswith('nop')]
+        self.assertEqual(_jmp_target(code[-1][1]), GRAFT)
+
+    def test_rejects_bad_fill_arguments(self):
+        with self.assertRaises(ValueError):
+            copier.generate_fill(0x46790000, 0x6001, 0xA5)   # not word-aligned
+        with self.assertRaises(ValueError):
+            copier.generate_fill(0x46790000, -4, 0xA5)
+        with self.assertRaises(ValueError):
+            copier.generate_fill(0x46790000, 0x6000, 0x1FFFFFFFF)
+
+
+if __name__ == '__main__':
+    unittest.main()
