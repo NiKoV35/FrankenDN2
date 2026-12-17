@@ -101,6 +101,9 @@ def build(args):
     # stock bytes and every spec pin refuse-on-mismatch.
     stage = [str(ROOT/'port/mods/build_dn2_v1_mods.py'),
              '--parent', str(parent), '--out', str(work/'v1')]
+    # NB: no --mods spot exists on the build.py CLI (two-spot delegation
+    # constraint), so this passthrough is unreachable from it today; the
+    # getattr below future-proofs it for a future caller -- keep it.
     mods = getattr(args, 'mods', None)
     if mods:
         stage += ['--mods', str(mods)]

@@ -29,10 +29,17 @@ left. So every generator here:
 * never touches `%d2-%d7` / `%a2-%a6`, and makes no calls (`jsr`), so no
   stack growth beyond the frame.
 
-At the final `jmp`, register state is bit-identical to the bootstrap's
-original `jmp 0x4030b980`. The frame lives below the entry `%sp` (20 B max);
-the bootstrap itself used 16 B at the same `%sp` on this boot path, the flow
-is single-threaded here, and the stack top is `0x48000000`.
+At the final `jmp`, the GPRs (`%d0-%d1`, `%a0-%a1`) and `%sp` are
+bit-identical to the bootstrap's original `jmp 0x4030b980`. CCR is not:
+the last flag-setting instruction before the final `jmp` is
+`subq.l #1,%d1` (the closing `movem.l`/`lea` leave flags untouched), so
+CCR differs from the stock bootstrap-jmp path — harmless here, because the
+graft is a table-driven copier chain that cannot sanely depend on the
+incoming CCR; the degenerate `n == 0` path, which contains no
+flag-setting instruction, preserves CCR exactly. The frame lives below
+the entry `%sp` (20 B max); the bootstrap itself used 16 B at the same
+`%sp` on this boot path, the flow is single-threaded here, and the stack
+top is `0x48000000`.
 
 ENCODING PROVENANCE
 -------------------
@@ -72,13 +79,13 @@ _MOVEM_STORE = b'\x48\xd7\x03\x03'      # movem.l %d0-%d1/%a0-%a1,(%sp)
 _MOVEM_RESTORE = b'\x4c\xd7\x03\x03'    # movem.l (%sp),%d0-%d1/%a0-%a1
 
 # Per-extent table fields (generate): entry at %a0 is [src][dst][len].
-_MOVE_4_A0_A1 = b'\x22\x68\x00\x04'     # move.l 4(%a0),%a1   ; dst
+_MOVE_4_A0_A1 = b'\x22\x68\x00\x04'     # movea.l 4(%a0),%a1  ; dst
 _MOVE_8_A0_D0 = b'\x20\x28\x00\x08'     # move.l 8(%a0),%d0   ; len (bytes)
-_MOVE_A0_A0 = b'\x20\x50'               # move.l (%a0),%a0    ; src (cursor slot holds next)
+_MOVE_A0_A0 = b'\x20\x50'               # movea.l (%a0),%a0   ; src (cursor slot holds next)
 _COPY_LOOP = b'\x22\xd8'                # move.l (%a0)+,(%a1)+
 _SUBQ4_D0 = b'\x59\x80'                 # subq.l #4,%d0       ; len is a multiple of 4
 _CURSOR_SLOT = b'\x2f\x48\x00\x10'      # move.l %a0,16(%sp)  ; stash table cursor in frame
-_CURSOR_RELOAD = b'\x20\x6f\x00\x10'    # move.l 16(%sp),%a0
+_CURSOR_RELOAD = b'\x20\x6f\x00\x10'    # movea.l 16(%sp),%a0
 _NEXT_EXTENT = b'\x41\xe8\x00\x0c'      # lea 12(%a0),%a0     ; advance table cursor
 _SUBQ1_D1 = b'\x53\x81'                 # subq.l #1,%d1       ; extents remaining
 
@@ -141,17 +148,17 @@ def generate(extents, graft=GRAFT):
         0C: 22 3C nnnnnnnn move.l #N,%d1             ; N = extent count
         -- ext: --
         12: 2F 48 00 10    move.l %a0,16(%sp)        ; stash cursor (a0 becomes src)
-        16: 22 68 00 04    move.l 4(%a0),%a1         ; dst
+        16: 22 68 00 04    movea.l 4(%a0),%a1        ; dst
         1A: 20 28 00 08    move.l 8(%a0),%d0         ; len (bytes)
-        1E: 20 50          move.l (%a0),%a0          ; src
+        1E: 20 50          movea.l (%a0),%a0         ; src
         -- copy: --
         20: 22 D8          move.l (%a0)+,(%a1)+
         22: 59 80          subq.l #4,%d0
         24: 66 FA          bne copy
-        26: 20 6F 00 10    move.l 16(%sp),%a0        ; cursor back
+        26: 20 6F 00 10    movea.l 16(%sp),%a0       ; cursor back
         2A: 41 E8 00 0C    lea 12(%a0),%a0           ; next extent entry
         2E: 53 81          subq.l #1,%d1
-        30: 66 E2          bne ext
+        30: 66 E0          bne ext
         32: 4C D7 03 03    movem.l (%sp),%d0-%d1/%a0-%a1
         36: 4F EF 00 14    lea 20(%sp),%sp
         3A: 4E F9 gggggggg jmp <graft>
@@ -186,14 +193,14 @@ def generate(extents, graft=GRAFT):
     code += _MOVE_IMM_D1 + _u32(n, 'extent count')        # 0C: move.l #N,%d1
     ext_off = len(code)                                   # -- ext: -- (12)
     code += _CURSOR_SLOT                                  # 12: move.l %a0,16(%sp)
-    code += _MOVE_4_A0_A1                                 # 16: move.l 4(%a0),%a1
+    code += _MOVE_4_A0_A1                                 # 16: movea.l 4(%a0),%a1
     code += _MOVE_8_A0_D0                                 # 1A: move.l 8(%a0),%d0
-    code += _MOVE_A0_A0                                   # 1E: move.l (%a0),%a0
+    code += _MOVE_A0_A0                                   # 1E: movea.l (%a0),%a0
     copy_off = len(code)                                  # -- copy: -- (20)
     code += _COPY_LOOP                                    # 20: move.l (%a0)+,(%a1)+
     code += _SUBQ4_D0                                     # 22: subq.l #4,%d0
     code += _bne_s(copy_off, len(code))                   # 24: bne copy
-    code += _CURSOR_RELOAD                                # 26: move.l 16(%sp),%a0
+    code += _CURSOR_RELOAD                                # 26: movea.l 16(%sp),%a0
     code += _NEXT_EXTENT                                  # 2A: lea 12(%a0),%a0
     code += _SUBQ1_D1                                     # 2E: subq.l #1,%d1
     code += _bne_s(ext_off, len(code))                    # 30: bne ext
