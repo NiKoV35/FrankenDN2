@@ -61,6 +61,7 @@ def build(args):
         work = args.work.resolve()
         if work == ROOT or ROOT in work.parents:
             raise ValueError('--work must be outside the source repository')
+        work.mkdir(parents=True, exist_ok=False)
     else:
         work = Path(tempfile.mkdtemp(prefix='dn2-v1.0-'))
     print(f'Private build directory: {work}', flush=True)
