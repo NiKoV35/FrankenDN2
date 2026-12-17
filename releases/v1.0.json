@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.0",
+  "status": "rc",
+  "date": "2026-12-17",
+  "stable_baseline": "R028",
+  "previous_stable": "R012",
+  "outputs": {
+    "main_sha256": "b80e8f548a67580a5447da5d964197c7e84f0fd591f518a5fd14914bde28943e",
+    "expanded_main_sha256": "304e8644ac9256d983024a1f8be9129bf9a16283efa32c73cc5db29cb1db2615",
+    "runtime_sha256": "d03c673555a4e6c23f10cff6ac367264e52f905631ed9f4cb7c62c62cf21f867",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "66746b136a2f895b4017cb096a9c0dd7fc298701e11c502787ee26d284fef396",
+    "sysex_bytes": 2581792,
+    "sysex_name": "V1.0.syx"
+  },
+  "changes": [
+    "R028 carryover: V1.0 is the exact R028 stage output (staged MAIN 5c3ddd55..., expanded a91fcb8d..., runtime 2f2f2147... - byte-identical to the hardware-confirmed R028 chain's MAIN side) with R028's unchanged DSP section 7 (ae315fc0..., the +12 dB sample-Machine gain patch; identical to the hardware-verified R028-p3 gate image's section 7) plus five dnfw mods applied as a spec-driven layer (sendloop, directjump, midiarp, reloadconfirm, lfolength). All R028 behaviour is inherited: six sampler Machines, SEM filter (R023-R027), Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, and the sample-browser popup fix.",
+    {
+      "id": "sendloop",
+      "summary": "The DSP frame send's copy loop rewritten in place: 4 instructions per frame word instead of 7 (one 24-byte edit at 0x400cf912; no copier, no chunks). The instrument sends the same frame to the DSP; the ColdFire spends about 4 points of a frame less in the audio interrupt, stopped and playing (dnfw measured on the unit 2026-11-15). No user-visible change.",
+      "emulator_status": "verified (record section 3): the 24-byte edit is byte-identical to the spec in the staged and expanded images; whole-DSP A/B with the skill's tooling renders identical audio; the sendloop-only build passed the expanded-form boot gate (section 2.4). Task 9.",
+      "hardware_status": "pending"
+    },
+    {
+      "id": "directjump",
+      "summary": "Direct jump: a pattern cued in the PTN view starts at the next step, from the playing pattern's position (switch in the PTN view - UP on / DOWN off, title-bar message, [PTN] magenta when on; saved with settings; program changes, chains and songs keep stock's change except one between a jump's cue and the jump). Nine hook edits plus a 1,196 B chunk at 0x46790000, copied at boot by the generated mini-copier chained off the retargeted bootstrap jmp (0x403aa3b8).",
+      "emulator_status": "verified (record section 7): full emu_directjump suite pass on the directjump-only build plus runtime copier proof; re-verified on the full build - every directjump case passes on v1-full (section 8.4); cross-jump scenario graceful (section 8.7). Tasks 10-11.",
+      "hardware_status": "pending (settings-byte power-cycle confirmation: Task 13; static save-path check: covered, docs/verification/v1-settings-static-check.md)"
+    },
+    {
+      "id": "midiarp",
+      "summary": "The arpeggiator on MIDI tracks: opens the ARPEGGIATOR menu on MIDI tracks, sends an arp-enabled MIDI track's notes through the ISR's arpeggiator, and turns each note it plays into a MIDI record on the ISR's batch. Seven edits plus a 592 B chunk at 0x467d0000. Upstream dnfw hardware pass 2026-09-17 (arp-midi-play4); the #179 layered-copy fix (2026-10-03) is emulator-verified upstream, not yet on the instrument.",
+      "emulator_status": "partial - recorded, not forced (record sections 8.4/8.4.1): emu_directjump suite on v1-full is 27/29 build-side; midi/longmidi FAIL with one extra MIDI note-on at step 0 - the hook converts a PLAY-step trig on a MIDI-masked track while stock's PLAY-step DSP quirk also voices the note; root-caused and measured, ruled an upstream dnfw issue candidate, not a porting corruption (identity chain, guards, front diff and audio-arp cases all clean). Cross-jump scenario graceful with the documented limitation (section 8.7). emu_midiarp_layered.py deferred with three recorded blockers (section 8.5.3). ISR margin unmeasured in the emulator (DTCN2 reads 0; section 8.6, ruling A7).",
+      "hardware_status": "pending (Task 13 trial items: ISR margin with DTCN2 stamps, first-note behavior on the unit, cross-jump dual observation)"
+    },
+    {
+      "id": "reloadconfirm",
+      "summary": "Reload confirm: an opt-in YES/NO prompt before FUNC + NO reloads the pattern (SETTINGS > PERSONALIZE > RELOAD CONFIRM). Off - the default - FUNC + NO is stock; on, YES reloads exactly as FUNC + NO does (the same call, the same arguments) and NO leaves the pattern alone. Two edits plus a 1,208 B chunk at 0x467e0000. Upstream dnfw hardware pass 2026-10-04 (reload-confirm2) was this mod's own MAIN OS build.",
+      "emulator_status": "verified as far as the harnesses allow (record sections 8.5.1/8.5.2): dnfw's build_reload_confirm.py embedded CONTEXT checks pass against stock; the in-image chunk is byte-identical through the vendored-spec/SOURCE.json/dnfw/receipt chain; the chunk lands in its zone at runtime (section 8.3.3).",
+      "hardware_status": "pending (settings-byte power-cycle confirmation: Task 13; static save-path check: covered)"
+    },
+    {
+      "id": "lfolength",
+      "summary": "The LFO ONE/HALF fix: trig modes ONE and HALF run one cycle / half a cycle from the start phase and hold the value they reached (stock stops them at fixed points of the cycle regardless of the trig's start phase; both LFO evaluators are hooked - audio 0x40137726 and MIDI 0x401373dc). Eight edits plus a 260 B chunk at 0x467b0000. Supersedes lfohold (2026-10-08); fixes audio and MIDI tracks.",
+      "emulator_status": "verified as far as the harnesses allow (record sections 8.5.1/8.5.2): dnfw's build_lfo_length.py embedded checks pass against stock; chunk identity chain verified; chunk lands in its zone at runtime (section 8.3.3).",
+      "hardware_status": "pending"
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [],
+    "offline_checked": [
+      "Emulator verification record (Tasks 9-11): docs/verification/v1.0-emulator.md - boot gate PASS on the expanded projection (ruling B6), four-zone runtime proof, emu_directjump suite + cross-jump scenario, per-mod harnesses, determinism (A5). Hardware confirmation is pending (Task 13 protocol).",
+      "V1.0 image chain reproduces the recorded v1-full identities from a fresh R028 build (Task 12 Step 2): staged b80e8f54... / expanded 304e8644... / runtime d03c6735... / tail e5a20da3... (record section 8.1.2); the stage receipt is identical to Task 11's modulo the recorded build-work paths (42 path strings; zero content diffs).",
+      "DSP provenance resolved (Task 12 Step 0, container-tool extraction into outside-repo scratch): the hardware-verified gate image's section 7 = ae315fc0... = the fresh R028 build's section 7 = releases/r028.json outputs.dsp_sha256; V1.0 ships that DSP. The r028-p2 dev parent's syx carried the R025-base section 7 (1b858714...); the fresh build's MAIN side is byte-identical to that parent (5c3ddd55... / a91fcb8d... / 2f2f2147... / tail 99753628...).",
+      "Fresh R028 build reproduces the published R028 image byte-exactly (Task 12 Step 1): syx 5ff90ad...c5c9 (2,578,848 B) == releases/r028.json outputs.sysex_sha256 == the hardware-confirmed gate image.",
+      "Packaged V1.0.syx 66746b13... (2,581,792 B) decompresses section 3 back to the staged V1.0 MAIN b80e8f54... and section 7 back to the R028 DSP ae315fc0... exactly; container checksums ok (Task 12 Step 2).",
+      "Spec/chunk identity chain: vendored specs == SOURCE.json pins == pinned dnfw 3e0a73f code JSONs == receipt chunk shas == in-image bytes (record section 8.5.2); settings save-path static check: covered (docs/verification/v1-settings-static-check.md).",
+      "Clean reproducibility re-run (Task 12 Step 5 gate): python3 -B build.py --target V1.0 reproduces the exact syx 66746b13... from committed sources + the two official OS files - 'Exact V1.0 verified'."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-17",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.0`) reproduces V1.0's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files: port/mods/build_v1.py chains the gate-configured R028 build (official inputs, no sample bank) into the mod-layer stage (port/mods/build_dn2_v1_mods.py, all five mods), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest; verified byte-identical on 2026-12-17 (clean re-run). Mod specs are vendored from the dnfw pin 3e0a73f (dnfw_commit 3e0a73f931d70447a13f8d573213a7d2d0f2f012; per-file sha256 pins in port/mods/specs/SOURCE.json). DSP provenance: V1.0 ships the R028 chain's DSP ae315fc0... (releases/r028.json outputs.dsp_sha256; the hardware-verified gate image's extracted section 7; the fresh R028 build's section 7) - not the r028-p2 dev parent's syx section 7 (1b858714..., the R025 base that parent's syx carried). Receipt note: R028/V1.0 receipts record their build-work directory paths, so a receipt's file hash depends on where it was built (the r028-p2 parent receipt ef9727df... records /Users/nikov/IA/tmp/r028-r027-rebuild; the gate build's own receipt was never that hash either - it built in a temporary directory); image bytes are the stable identity - the fresh R028 build's MAIN side is byte-identical to the r028-p2 parent and its V1.0 output reproduces record section 8.1.2 exactly. The in-browser recipe still reproduces R027 only; V1.0 browser parity is not supported."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped: with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock), because the midiarp hook converts a PLAY-step trig on a MIDI-masked track while stock's PLAY-step DSP quirk also voices the note. Root-caused and measured in the emulator record section 8.4.1; ruled an upstream dnfw issue candidate (the interaction is absent from dnfw's recorded evidence, which ran directjump-only). Everything from the second trig onward is stock-identical; not a porting corruption. V1.0 ships midiarp; whether the first-note behavior is desirable on the unit is a Task 13 hardware trial item. The flash-gate decision remains the controller's/owner's.",
+    "ISR margin UNMEASURED: DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (record section 8.6, ruling A7). No ship claim covers ISR headroom until the hardware reading (Task 13 trial list: DTCN2 stamps at hook entry/exit and before the frame ISR's RTE, max/average, frame headroom).",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (the pinned harness boots from a fixed RTOS entry - ruling B6, record sections 2.3/8.8.8); it is a hardware Flash-1 trial item (Task 13). The hardware-verified R028 staged chain shares that path.",
+    "Chunk-zone clobber proof (0x46790000-0x467EFFFF) is a hardware item (Task 13): the emulator shows the zones intact through play (record section 8.7) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump): the old pattern's arp stops at the jump - documented actual behavior, first covered in record section 8.7 (dnfw docs/mods.md: 'From the new pattern's first step on, the old pattern plays nothing ... and its arps stop'). The new pattern's first note sounds via midiarp's MIDI route; every note is observable at both DSP and MIDI (dual observation) - whether that matches the unit is a Task 13 trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (no ui1200M.snap on this machine; the DNFW area table at 0x4030B980 is absent from V1; the harness's stock-based diff base) - record section 8.5.3; mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves deferred to V1.1 (its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe).",
+    "USB audio is untested on V1.0 (inherited from R028/R027). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "R028",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}

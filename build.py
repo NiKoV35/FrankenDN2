@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parent
 
 
 def build(args):
+    if args.target == 'V1.0':
+        spec = importlib.util.spec_from_file_location('v1_build', ROOT/'port/mods/build_v1.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.build(args)
     if args.target in ('R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028'):
         spec = importlib.util.spec_from_file_location('public_bank_build', ROOT/'port/public-bank/build.py')
         module = importlib.util.module_from_spec(spec)
@@ -124,7 +129,7 @@ def main():
     for name in ('dn2', 'dt2', 'out'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--sample-bank', type=Path, help='Required only to reproduce historical targets')
-    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028'), default='R028',
+    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028', 'V1.0'), default='R028',
                         help='R028 release candidate (default) or R012/R013/R014/R020/R022/R027 from two OS files; historical R011/T1E2/R003/R008')
     parser.add_argument('--toolchain', type=Path, default=ROOT/'.toolchain/paths.json')
     parser.add_argument('--work', type=Path, help='Fresh directory outside the source tree; default: system temporary directory')
