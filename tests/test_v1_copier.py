@@ -139,6 +139,32 @@ class V1CopierGenerate(unittest.TestCase):
         between = blob[jmp_addr - COPIER_VA + 6: tbl_off]
         self.assertTrue(between == b'' or between == (b'\x4e\x71' * (len(between)//2)),
                         f'bytes after the jmp are not nops: {between.hex()}')
+        # Review #1a: the table-cursor `lea (d16,PC)` must resolve to the table
+        # itself. The byte-pattern checks above would stay green on a wrong
+        # displacement while the copier loads %a0 from the wrong address.
+        code_ins = [(addr, text) for addr, _, text in ins if addr < COPIER_VA + tbl_off]
+        pc_leas = [(addr, text) for addr, text in code_ins if re.match(r'^lea\s+%pc@', text)]
+        self.assertEqual(len(pc_leas), 1, f'expected one pc-relative lea, got {pc_leas}')
+        m = re.search(r'%pc@\(\s*(?:0x)?([0-9a-fA-F]+)', pc_leas[0][1])
+        self.assertIsNotNone(m, f'unparseable lea target: {pc_leas[0][1]}')
+        self.assertEqual(int(m.group(1), 16), COPIER_VA + tbl_off,
+                         f'lea targets {m.group(1)}, not the table at '
+                         f'{COPIER_VA + tbl_off:#x}: {pc_leas[0][1]}')
+        # Review #1b: pin the frame restore ahead of the handoff — the mirrored
+        # movem restore + frame pop must be the two instructions immediately
+        # before the jmp, or a regression could jmp to the graft with a stale
+        # frame (broken register contract) and still pass the checks above.
+        jmp_idx = next(i for i, (_, _, t) in enumerate(ins) if _jmp_target(t) == GRAFT)
+        self.assertGreaterEqual(jmp_idx, 2)
+        self.assertRegex(ins[jmp_idx - 2][2], r'^moveml\s+%sp@,%d0-%d1/%a0-%a1$',
+                           f'movem restore not immediately before the jmp: {ins[jmp_idx-2][2]}')
+        pop = re.match(r'^lea\s+%sp@\((-?\d+)\),%sp$', ins[jmp_idx - 1][2])
+        self.assertIsNotNone(pop, f'frame pop not immediately before the jmp: {ins[jmp_idx-1][2]}')
+        self.assertEqual(int(pop.group(1)), 20, "generate's frame is 20 bytes (-20(%sp) at entry)")
+        # The restore mirrors the entry store: same register list, store form.
+        self.assertTrue(any(re.match(r'^moveml\s+%d0-%d1/%a0-%a1,%sp@$', text)
+                            for _, text in code_ins),
+                        'no matching movem store at frame entry')
 
     @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
     def test_degenerate_empty_extents_still_ends_with_jmp_to_graft(self):
