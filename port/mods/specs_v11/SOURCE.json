@@ -1,0 +1,5 @@
+{
+  "origin": "frankendn2-original",
+  "notes": "V1.1 UI-mod specs, derived from spike reports threadA/B/C (2026-12-17/18); not vendored from dnfw. Each spec file is pinned here the moment it lands (Tasks 2-4); a spec without a pin refuses to load.",
+  "files": {}
+}
