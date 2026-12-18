@@ -130,10 +130,39 @@ def import_cfkit():
     return cfkit
 
 
+def sections_dir() -> pathlib.Path:
+    """The stock-section extraction dir (boot_gate.py auto-extracts here):
+    $DT2_SECTIONS, else the workspace default."""
+    env = os.environ.get('DT2_SECTIONS')
+    if env:
+        return pathlib.Path(env).expanduser()
+    ws = pathlib.Path(os.environ.get('DN2_WORKSPACE', '~/IA')).expanduser()
+    return ws / 'build' / 'v1.1-controls' / 'sections'
+
+
+def sections_env() -> None:
+    """Wire the cfkit device-profile env before any Kit boot: cfkit's
+    fastemu.setup resolves the profile via emu.config.main_image() (DT2_MAIN_IMG,
+    else a sections/*MAIN_OS*.bin glob under DT2_SECTIONS) and does NOT accept
+    the raw stock .syx. setdefault semantics -- an explicit env wins. Exits 2
+    when the stock section is missing: auto-extraction stays boot_gate.py's job,
+    so point at its extraction dir (or set DT2_SECTIONS/DT2_MAIN_IMG)."""
+    d = sections_dir()
+    main = d / 'section_3_MAIN_OS.bin'
+    if not main.is_file():
+        print(f'emu_v11: no stock MAIN OS section at {main} -- run '
+              f'scripts/emu_v11/boot_gate.py once (it auto-extracts the section '
+              f'from the stock .syx), or set DT2_SECTIONS/DT2_MAIN_IMG', file=sys.stderr)
+        sys.exit(2)
+    os.environ.setdefault('DT2_SECTIONS', str(d))
+    os.environ.setdefault('DT2_MAIN_IMG', str(main))
+
+
 def boot_kit(cfkit, image: pathlib.Path, out: pathlib.Path, syx: pathlib.Path | None = None):
     """A Kit booted to the main screen on `image` (the section_3.bin form --
     cfkit boots it from reset once per image and caches the snapshot beside it).
     ~60 s cold, ~1 s from cache."""
+    sections_env()
     syx = syx or resolve_syx()
     out.mkdir(parents=True, exist_ok=True)
     print(f'booting {image} ...', flush=True)
