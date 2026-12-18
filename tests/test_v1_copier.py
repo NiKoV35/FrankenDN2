@@ -27,6 +27,7 @@ def _load_module(name, path):
 
 
 copier = _load_module('v1_copier', ROOT/'port/mods/copier.py')
+v11_scan = _load_module('v11_scan', ROOT/'port/mods/scan.py')
 
 GRAFT = 0x4030B980
 # Spike §4 placement: the copier is appended at the new image end, the chunks
@@ -38,6 +39,17 @@ EXTENTS = [
     (0x403AA9F0, 0x467D0000, 592),    # midiarp
     (0x403AAC40, 0x467E0000, 1208),   # reloadconfirm
 ]
+
+# Task 5 (V1.1): the five-extent load — the V1.0 four plus dt2icons as the
+# 5th extent. Synthetic set for the generator test: arbitrary VAs, lengths
+# positive multiples of 4. The 6-extent refusal side of this budget
+# boundary is already pinned by test_rejects_budget_overflow above (the
+# plan's item (b); not duplicated — ledger ruling, Task 5).
+FIVE = [(0x403AA440 + 0x40*i, 0x46790000 + 0x40*i, 12) for i in range(5)]
+
+# Real R028 staged parent for the placement-vector test (skipIf pattern
+# shared with tests/test_v1_scan.py / tests/test_v1_stage.py).
+PARENT = Path(os.environ.get('DN2_R028_DIR', '/Users/nikov/IA/build/r028-p2'))
 
 
 def _find_objdump():
@@ -241,6 +253,105 @@ class V1CopierFill(unittest.TestCase):
             copier.generate_fill(0x46790000, -4, 0xA5)
         with self.assertRaises(ValueError):
             copier.generate_fill(0x46790000, 0x6000, 0x1FFFFFFFF)
+
+
+class V11CopierCoverage(unittest.TestCase):
+    """generate() with the V1.1 five-extent load (Task 5): the dt2icons
+    5th extent keeps the copier inside its 128 B reservation — 64 B code
+    block (pad4'd) + 5*12 B table = 124 B — and encodes N == 5. The
+    6-extent refusal side of the boundary: test_rejects_budget_overflow."""
+
+    def test_five_extents_fit_exactly_124_and_encode_n_five(self):
+        blob = copier.generate(FIVE)
+        self.assertIsInstance(blob, bytes)
+        self.assertLessEqual(len(blob), copier.MAX_BYTES)
+        self.assertEqual(len(blob), 124)          # 64 B code + 5*12 B table
+        self.assertEqual(len(blob) % 4, 0)
+        # move.l #N,%d1 at code offset 0x0C: 0x223C + BE N.
+        self.assertEqual(blob[0x0C:0x0E], b'\x22\x3c')
+        self.assertEqual(struct.unpack('>I', blob[0x0E:0x12])[0], 5)
+        # Table: 4-aligned right after the 64 B code block; entries ==
+        # input extents, in order.
+        packed = _packed_table(FIVE)
+        self.assertIn(packed, blob)
+        tbl = blob.index(packed)
+        self.assertEqual(tbl, 0x40)
+        for i, extent in enumerate(FIVE):
+            self.assertEqual(struct.unpack_from('>III', blob, tbl + 12*i),
+                             extent)
+
+    @unittest.skipIf(OBJDUMP is None, 'no m68k objdump found')
+    def test_five_extent_n_load_disassembles_as_movell_d1(self):
+        # The byte decode above reads 0x223C as move.l #imm,%d1; confirm a
+        # real disassembler agrees (this file's standing convention).
+        blob = copier.generate(FIVE)
+        ins = _disasm(blob, COPIER_VA)
+        at0c = [text for addr, _, text in ins if addr == COPIER_VA + 0x0C]
+        self.assertEqual(len(at0c), 1, f'no instruction at +0x0C: {ins}')
+        self.assertRegex(at0c[0], r'^movel\s+#5,%d1$')
+
+
+class V11PlacementVectorRealParent(unittest.TestCase):
+    """scan.plan() with the full V1.1 need set against the real R028 parent
+    (Task 5): the copier reservation first, then the five chunks placed
+    contiguously in dst-VA-ascending order (the stage's delivery order).
+    MUST run (parent present) — a silent skip is a defect."""
+
+    @classmethod
+    def setUpClass(cls):
+        missing = [p for p in (PARENT/'main-os.bin', PARENT/'build-receipt.json',
+                               PARENT/'ram_map.txt', PARENT/'fn_new_map.txt')
+                   if not p.is_file()]
+        if missing:
+            raise unittest.SkipTest(
+                f'R028 parent absent: {", ".join(str(p) for p in missing)}')
+
+    @staticmethod
+    def _v11_chunks():
+        """(mod_id, dst_va, blob_len) per chunked spec across both spec
+        sets — chunkedness is the presence of a `code` block (ledger
+        ruling A1); the pure-edit specs (sendloop, groupsep, uileds) drop
+        out. Sizes come from the specs themselves, never hardcoded."""
+        chunks = []
+        for directory in (ROOT/'port/mods/specs', ROOT/'port/mods/specs_v11'):
+            for path in sorted(directory.glob('*.json')):
+                if path.name == 'SOURCE.json':
+                    continue
+                code = json.loads(path.read_text()).get('code')
+                if code is None:
+                    continue
+                va = code['va']
+                chunks.append((path.stem,
+                               int(va, 0) if isinstance(va, str) else int(va),
+                               len(bytes.fromhex(code['blob']))))
+        return chunks
+
+    def test_v11_need_set_places_copier_then_chunks_contiguously(self):
+        chunks = self._v11_chunks()
+        # The V1.1 chunk set: the four vendored V1.0 chunks + dt2icons.
+        self.assertEqual({mod for mod, _, _ in chunks},
+                         {'directjump', 'dt2icons', 'lfolength', 'midiarp',
+                          'reloadconfirm'})
+        # Stage convention (build_dn2_v1_mods.py): chunks sorted by dst VA
+        # ascending, copier reservation first.
+        chunks.sort(key=lambda chunk: chunk[1])
+        dst_vas = [dst for _, dst, _ in chunks]
+        self.assertEqual(len(set(dst_vas)), len(dst_vas))  # no dst collisions
+        needs = [('copier', copier.MAX_BYTES)] + [(mod, size)
+                                                  for mod, _, size in chunks]
+        placed = v11_scan.plan(PARENT, needs)
+        self.assertEqual(set(placed), {name for name, _ in needs})
+        # VA vector: copier at the image-end anchor, chunks contiguous in
+        # dst-VA order. Expected VAs are computed from the spec sizes —
+        # never hardcoded tail totals.
+        self.assertEqual(placed['copier'], (COPIER_VA, copier.MAX_BYTES))
+        cursor = COPIER_VA + copier.MAX_BYTES
+        for mod, dst_va, size in chunks:
+            expected = (cursor, size)
+            self.assertEqual(placed[mod], expected,
+                             f'{mod} (dst {dst_va:#x}, {size} B) misplaced: '
+                             f'got {placed[mod]}, expected {expected}')
+            cursor += size
 
 
 if __name__ == '__main__':
