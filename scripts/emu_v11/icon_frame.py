@@ -57,7 +57,7 @@ MIDI_DESC = 0x44647368
 DT2_IDS = (5, 6, 7, 8, 9, 10)
 ID_TO_PLANES = {5: 'oneshot', 6: 'werp', 7: 'werp', 8: 'repitch', 9: 'grid', 10: 'grid'}
 CHUNK = emu_env.DT2ICONS_CHUNK
-T_OFF, DESC_OFFS = 0x50, (0x68, 0x84, 0xA0, 0xBC)
+T_OFF = 0x50
 RUN_MIN = 32                            # a separator is a long isolated line
 
 # --- list models (thread A) --------------------------------------------------
@@ -250,10 +250,13 @@ def main() -> int:
     check(results, 'T table: 6 in-chunk descriptor VAs',
           all(CHUNK <= v < CHUNK + blob_len for v in t), ' '.join(f'{v:#x}' for v in t))
 
+    # Per machine id through the runtime T table (T[id-5] IS id's descriptor
+    # VA); ids 6/7 and 9/10 share one descriptor each (owner ruling: faithful
+    # donor art) -- the old positional DESC_OFFS walk mispaired them and would
+    # store repitch's art under werp's key.
     chunk_arts, pairing_ok = {}, True
-    for i, off in enumerate(DESC_OFFS):
-        ident = 5 + i
-        art, f = decode_descriptor(h.r, CHUNK + off, f'id{ident}')
+    for ident in DT2_IDS:
+        art, f = decode_descriptor(h.r, t[ident - 5], f'id{ident}')
         check(results, f'descriptor id={ident}: vtable/rowWords/flag',
               (f[0], f[3], f[6]) == (VTABLE, 1, 0), f'got {f}')
         names = {n for n, v in plane_labels.items() if v in (f[4], f[5])}

@@ -49,7 +49,7 @@ RAW_EXPECT = [1, 1, 1, 1, 3, 2, 2, 2, 2, 2, 2, 0, 0, 0]      # per-id: 0-3->1, 4
 
 # dt2icons chunk geometry (pinned by the spec's own labels/descriptors).
 CHUNK = emu_env.DT2ICONS_CHUNK          # 0x467A0000
-T_OFF, DESC_OFFS, PLANE_OFF = 0x50, (0x68, 0x84, 0xA0, 0xBC), 0xD8
+T_OFF, PLANE_OFF = 0x50, 0xD8
 VTABLE, H, W, ROW_WORDS = 0x4020650C, 11, 7, 1
 ID_TO_PLANES = {5: 'oneshot', 6: 'werp', 7: 'werp', 8: 'repitch', 9: 'grid', 10: 'grid'}
 
@@ -69,6 +69,30 @@ def spec_edit_bytes(spec: dict, target: int) -> bytes:
         if va(e['va']) == target:
             return bytes.fromhex(e['new'])
     raise KeyError(f'spec has no edit at {target:#x}')
+
+
+def dt2_descriptor_pairing(got: bytes, labels: dict):
+    """The dt2icons descriptor contract, per machine id, through the runtime T
+    table: T[id-5] IS that id's descriptor VA. Werp+Stretch (ids 6/7) and
+    Grid+Slice (ids 9/10) share one descriptor each (owner ruling: faithful
+    donor art), so the six T entries carry four distinct descriptors -- the
+    old positional walk (DESC_OFFS[i] <-> id 5+i) mispaired ids 7-10
+    (Task 10 finding; the spec's own blob pins the shared six). Pure, so
+    tests/test_stub_unit.py runs it on the spec blob without an emulator.
+    -> (t, desc_ok, pair_ok)."""
+    t = struct.unpack('>6I', got[T_OFF:T_OFF + 24])
+    if not all(CHUNK <= v < CHUNK + len(got) for v in t):
+        return t, False, False
+    desc_ok, pair_ok = True, True
+    for i in range(6):
+        off = t[i] - CHUNK
+        vt, hh, ww, rw, pat, mask, flag = struct.unpack('>7I', got[off:off + 28])
+        desc_ok &= (vt, hh, ww, rw, flag) == (VTABLE, H, W, ROW_WORDS, 0)
+        # the descriptor must point at its id's pattern+mask plane slots
+        names = {n for n, v in labels.items() if v in (pat, mask)}
+        want = {f'plane_{ID_TO_PLANES[5 + i]}_pattern', f'plane_{ID_TO_PLANES[5 + i]}_mask'}
+        pair_ok &= names == want
+    return t, desc_ok, pair_ok
 
 
 def check(results, name, ok, detail=''):
@@ -115,20 +139,13 @@ def _presence_checks(k, specs, results):
     check(results, 'dt2icons stub code @chunk+0', got[:T_OFF] == blob[:T_OFF],
           'first 0x50 B' + ('' if got[:T_OFF] == blob[:T_OFF] else ' DIFFER'))
 
-    t = struct.unpack('>6I', got[T_OFF:T_OFF + 24])
+    labels = {name: va(v) for name, v in dt2['labels'].items() if name.startswith('plane_')}
+    t, desc_ok, pair_ok = dt2_descriptor_pairing(got, labels)
     in_chunk = all(CHUNK <= v < CHUNK + len(blob) for v in t)
     check(results, 'T table (6 descriptor VAs in-chunk)', in_chunk,
           ' '.join(f'{v:#x}' for v in t))
 
-    labels = {name: va(v) for name, v in dt2['labels'].items() if name.startswith('plane_')}
-    desc_ok, pair_ok, planes_ok = True, True, True
-    for i, off in enumerate(DESC_OFFS):
-        vt, hh, ww, rw, pat, mask, flag = struct.unpack('>7I', got[off:off + 28])
-        desc_ok &= (vt, hh, ww, rw, flag) == (VTABLE, H, W, ROW_WORDS, 0)
-        # the descriptor must point at its id's pattern+mask plane slots
-        names = {n for n, v in labels.items() if v in (pat, mask)}
-        want = {f'plane_{ID_TO_PLANES[5 + i]}_pattern', f'plane_{ID_TO_PLANES[5 + i]}_mask'}
-        pair_ok &= names == want
+    planes_ok = True
     for p in dt2['assets']['planes']:
         o = va(dt2['labels'][f'plane_{p["name"]}']) - CHUNK   # the label IS the slot VA
         slot = got[o:o + emu_env.PLANE_BYTES]
