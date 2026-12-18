@@ -8,6 +8,7 @@ where a spec has not landed yet, fixture-based for the drift/missing-pin
 paths that must hold from the first task.
 """
 
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -83,6 +84,35 @@ class V11Specs(unittest.TestCase):
         if missing:
             self.skipTest(f'specs not yet landed: {missing}')
         self.assertIsNone(v11.verify_pins())
+
+
+# Final bytes of the groupsep stub edit, verified by objdump -D round-trip
+# against the plan's listing (8-bit branches; hand-encoded, see ledger).
+GROUPSEP_STOCK = ('202f00040c800000000a62100c8000000004670470014e75'
+                  '70024e7570004e75000000000000')
+GROUPSEP_NEW = ('202f00040c800000000a62160c8000000004670662087001'
+                '4e7570034e7570024e7570004e75')
+
+
+class GroupsepSpec(unittest.TestCase):
+    def test_groupsep_spec_content(self):
+        spec = v11.load('groupsep')
+        self.assertEqual(len(spec['edits']), 1)
+        edit = spec['edits'][0]
+        self.assertEqual(edit['va'], 0x40338708)
+        self.assertEqual(edit['stock'], GROUPSEP_STOCK)
+        self.assertEqual(edit['new'], GROUPSEP_NEW)
+        self.assertEqual(len(bytes.fromhex(GROUPSEP_STOCK)), 38)
+        self.assertEqual(len(bytes.fromhex(GROUPSEP_NEW)), 38)
+        guards = {g['va']: g['bytes'] for g in spec['guards']}
+        self.assertEqual(guards[0x40338708], GROUPSEP_STOCK)
+        self.assertEqual(guards[0x40059274], '4ef947a5e16c')
+
+    def test_groupsep_pin_matches_file(self):
+        pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
+        data = (v11.SPECS_V11_DIR/'groupsep.json').read_bytes()
+        self.assertEqual(pins['groupsep.json']['sha256'],
+                         hashlib.sha256(data).hexdigest())
 
 
 if __name__ == '__main__':

@@ -1,5 +1,10 @@
 {
   "origin": "frankendn2-original",
   "notes": "V1.1 UI-mod specs, derived from spike reports threadA/B/C (2026-12-17/18); not vendored from dnfw. Each spec file is pinned here the moment it lands (Tasks 2-4); a spec without a pin refuses to load.",
-  "files": {}
+  "files": {
+    "groupsep.json": {
+      "sha256": "1d5f2a13e78b25102ce673fd074e6ca93bc3ebc4a1da87aad1f703111d998d8f",
+      "source": "hand-assembled 3-group group_fn stub from spike A §3; objdump -D round-trip verified against the plan's listing (Task 2)"
+    }
+  }
 }
