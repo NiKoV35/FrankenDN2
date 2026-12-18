@@ -1,15 +1,22 @@
-"""Task 6 — V1.1 stage parameterization + donor injection (synthetic).
+"""Task 6/7 — V1.1 stage parameterization + real-parent build contracts.
 
-These tests always run (no R028 parent, no real donor): they pin the
-argument-refusal paths of ``build(v11=True, ...)`` and the hash-pin /
-zero-slot discipline of ``v11_assets.inject`` against throwaway donor files
-and dt2icons-shaped spec dicts. The real-parent/real-donor end-to-end build
-contracts land in Task 7.
+Synthetic class (always runs): argument-refusal paths of
+``build(v11=True, ...)`` and the hash-pin / zero-slot discipline of
+``v11_assets.inject`` against throwaway donor files and dt2icons-shaped
+spec dicts. Real-parent class (skipIf; parent + donor both present on this
+machine — a silent skip is a defect): one shared full V1.1 build serves
+the contract tests — identity/mod order, chunk map + placement + plane
+injection in the final image, stamp uniqueness, every spec edit landed,
+determinism, and the flipped-guard refusal path.
 """
 
 import hashlib
 import importlib.util
+import json
+import os
+import re
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +33,23 @@ def _load_module(name, path):
 
 stage = _load_module('v11_stage', ROOT/'port/mods/build_dn2_v1_mods.py')
 v11_assets = _load_module('v11_assets', ROOT/'port/mods/v11_assets.py')
+v1_specs = _load_module('v1_specs_v11stage', ROOT/'port/mods/specs.py')
+v11_specs = _load_module('v11_specs_v11stage', ROOT/'port/mods/specs_v11.py')
+
+# Real R028 parent + the scratch-only DT2 donor extraction (env-overridable,
+# house style of tests/test_v1_stage.py / tests/test_v1_scan.py).
+PARENT = Path(os.environ.get('DN2_R028_DIR', '/Users/nikov/IA/build/r028-p2'))
+DONOR = Path(os.environ.get(
+    'DN2_DONOR',
+    '/Users/nikov/IA/build/v1.1-spike/donor-dt2/section_3_MAIN_OS.bin'))
+
+BASE = stage.BASE
+STAMP_OFF = stage.v1_image.STAMP_VA - BASE
+JMP_OFF = stage.v1_image.BOOTSTRAP_JMP_VA - BASE
+
+# Build order: the five dnfw mods, then the three UI mods (Task 6).
+MOD_IDS = ['sendloop', 'directjump', 'midiarp', 'reloadconfirm', 'lfolength',
+           'groupsep', 'uileds', 'dt2icons']
 
 # dt2icons-shaped synthetic geometry (mirrors the real spec's layout):
 # 8 plane slots of 44 B at blob offset 0xD8; donor slices spaced 64 B apart
@@ -146,7 +170,7 @@ class V11AssetsInjectSynthetic(unittest.TestCase):
 
     def test_flipped_donor_sha_refuses(self):
         self.spec['assets']['donor_sha256'] = 'e' * 64
-        with self.assertRaisesRegex(ValueError, 'does not match its pin'):
+        with self.assertRaisesRegex(ValueError, 'not match its pin'):
             v11_assets.inject(self.blob, self.spec, self.donor_path)
 
     def test_nonzero_slot_refuses(self):
@@ -169,6 +193,225 @@ class V11AssetsInjectSynthetic(unittest.TestCase):
             self.assertEqual(plane['blob_offset'], SLOTS_OFF + i * PLANE_BYTES)
             self.assertEqual(plane['sha256'],
                              self.spec['assets']['planes'][i]['sha256'])
+
+
+class V11StageRealParent(unittest.TestCase):
+    """Task 7 — full V1.1 build contracts against the real R028 parent and
+    the real (scratch-only) donor extraction. MUST run where both exist — a
+    silent skip is a defect. One shared build serves the contract tests;
+    determinism and the refusal path get their own builds."""
+
+    @classmethod
+    def setUpClass(cls):
+        missing = [p for p in (PARENT/'main-os.bin', PARENT/'build-receipt.json',
+                               PARENT/'ram_map.txt', PARENT/'fn_new_map.txt',
+                               PARENT/'expanded/main-os.bin', DONOR)
+                   if not p.is_file()]
+        if missing:
+            raise unittest.SkipTest(
+                'R028 parent / DT2 donor absent: '
+                f'{", ".join(str(p) for p in missing)}')
+        cls.directory = Path(tempfile.mkdtemp(prefix='dn2-v11-stage-'))
+        cls.addClassCleanup(shutil.rmtree, cls.directory, True)
+        cls.out = cls.directory/'build'
+        cls.doc = stage.build(PARENT, cls.out, v11=True, donor=DONOR)
+        cls.staged = (cls.out/'main-os.bin').read_bytes()
+        cls.intended = (cls.out/'expanded/main-os.bin').read_bytes()
+
+    @staticmethod
+    def _spec(mod_id):
+        return (v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
+                else v1_specs.load(mod_id))
+
+    def test_build_identity_and_mod_order(self):
+        doc = self.doc
+        self.assertEqual(doc['build'], 'V1.1')
+        # The staged image re-expands to the intended projection (the
+        # stage's own contract, re-checked independently).
+        self.assertEqual(stage.reexpand(self.staged), self.intended)
+        self.assertEqual([m['id'] for m in doc['mods_applied']], MOD_IDS)
+        for entry in doc['mods_applied']:
+            spec = self._spec(entry['id'])
+            self.assertEqual(entry['edits'], spec['edits'])
+            self.assertEqual(entry['guards'], spec['guards'])
+        # The v11_assets receipt block: donor identity + the 8 plane pins,
+        # matching the dt2icons spec.
+        assets = doc['v11_assets']
+        spec = self._spec('dt2icons')
+        self.assertEqual(assets['donor_sha256'],
+                         hashlib.sha256(DONOR.read_bytes()).hexdigest())
+        self.assertEqual(assets['donor_sha256'], spec['assets']['donor_sha256'])
+        self.assertEqual(assets['donor_bytes'], DONOR.stat().st_size)
+        self.assertEqual([p['name'] for p in assets['planes']],
+                         [p['name'] for p in spec['assets']['planes']])
+        self.assertEqual([p['sha256'] for p in assets['planes']],
+                         [p['sha256'] for p in spec['assets']['planes']])
+
+    def test_chunk_map_placement_and_plane_injection(self):
+        doc = self.doc
+        chunk_map = doc['chunk_map']
+        self.assertEqual(len(chunk_map), 5)
+        # Delivery order: dst-VA ascending, dt2icons second (Task 5's
+        # placement vector, independently computed there via scan.plan).
+        self.assertEqual([e['id'] for e in chunk_map],
+                         ['directjump', 'dt2icons', 'lfolength', 'midiarp',
+                          'reloadconfirm'])
+        self.assertEqual(doc['placement']['chunks'],
+                         {'directjump': '0x403aa440', 'dt2icons': '0x403aa8ec',
+                          'lfolength': '0x403aab24', 'midiarp': '0x403aac28',
+                          'reloadconfirm': '0x403aae78'})
+        parent_image_end = BASE + (PARENT/'expanded/main-os.bin').stat().st_size
+        self.assertEqual(int(doc['placement']['copier'], 16), parent_image_end)
+        copier_va = int(doc['copier']['va'], 16)
+        self.assertEqual(copier_va, parent_image_end)
+
+        dt2 = next(e for e in chunk_map if e['id'] == 'dt2icons')
+        self.assertEqual(dt2['src_va'], '0x403aa8ec')
+
+        # Every chunk lands in the expanded image at its planned src VA:
+        # the four vendored blobs verbatim; dt2icons as the INJECTED blob
+        # (re-injected here from the pinned spec — the build's injection
+        # must equal the module's).
+        for entry in chunk_map:
+            spec = self._spec(entry['id'])
+            blob = bytes.fromhex(spec['code']['blob'])
+            if entry['id'] == 'dt2icons':
+                blob = v11_assets.inject(blob, spec, DONOR)
+            off = int(entry['src_va'], 16) - BASE
+            self.assertEqual(self.intended[off:off + len(blob)], blob,
+                             f"{entry['id']} blob not verbatim at its src VA")
+            self.assertEqual(entry['bytes'], len(blob))
+            self.assertEqual(entry['sha256'],
+                             hashlib.sha256(blob).hexdigest())
+            code_va = spec['code']['va']
+            code_va = int(code_va, 0) if isinstance(code_va, str) else code_va
+            self.assertEqual(int(entry['dst_va'], 16), code_va)
+
+        # Copier: the five-extent 124-B copier over the plan extents.
+        triples = sorted((int(e['src_va'], 16), int(e['dst_va'], 16),
+                          e['bytes']) for e in chunk_map)
+        expected_copier = stage.v1_copier.generate(triples)
+        self.assertEqual(doc['copier']['bytes'], len(expected_copier))
+        self.assertEqual(doc['copier']['sha256'],
+                         hashlib.sha256(expected_copier).hexdigest())
+        self.assertEqual(self.intended[copier_va - BASE:
+                                       copier_va - BASE + len(expected_copier)],
+                         expected_copier)
+
+        # Bootstrap jmp retargeted to the copier (ruling B2).
+        self.assertEqual(self.intended[JMP_OFF:JMP_OFF + 6],
+                         b'\x4e\xf9' + struct.pack('>I', copier_va))
+
+        # Plane region in the src region sha-matches the asset pins
+        # (Review Focus 3 — the drift gate for donor injection).
+        src_off = int(dt2['src_va'], 16) - BASE
+        for plane in doc['v11_assets']['planes']:
+            o = src_off + plane['blob_offset']
+            self.assertEqual(hashlib.sha256(
+                self.intended[o:o + v11_assets.PLANE_BYTES]).hexdigest(),
+                plane['sha256'],
+                f"plane {plane['name']!r} drifted in the final image")
+
+    def test_stamp_v11_is_unique_in_the_expanded_image(self):
+        self.assertEqual(self.intended[STAMP_OFF:STAMP_OFF + 4], b'V1.1')
+        self.assertEqual(self.doc['stamp'],
+                         {'va': '0x4037ffa8', 'before': b'R028'.hex(),
+                          'after': '56312e31'})
+        # Uniqueness: exactly one V1.1 marker in the whole expanded image,
+        # at STAMP_VA; zero V1.0 markers.
+        hits = [m.start() for m in re.finditer(re.escape(b'V1.1'),
+                                               self.intended)]
+        self.assertEqual(hits, [STAMP_OFF])
+        self.assertEqual(self.intended.count(b'V1.0'), 0)
+        runtime = (self.out/'runtime.bin').read_bytes()
+        self.assertEqual(runtime[stage.v1_image.MARKER_OFFSET:
+                                 stage.v1_image.MARKER_OFFSET + 4], b'V1.1')
+
+    def test_every_spec_edit_landed_in_the_expanded_image(self):
+        # Last-writer-wins: the 31 edits across the 8 specs target 30 VAs.
+        # The one collision is the designed retarget (Review Focus 4):
+        # uileds supersedes directjump's slot word at 0x4020097C
+        # (467900a4 -> 47a5e194, the wrapper). Every edit lands; a later
+        # edit at the same VA supersedes the earlier one.
+        writers = {}
+        dupes = []
+        for mod_id in MOD_IDS:
+            for edit in self._spec(mod_id)['edits']:
+                va = int(edit['va'], 0) if isinstance(edit['va'], str) \
+                    else int(edit['va'])
+                if va in writers:
+                    dupes.append(va)
+                writers[va] = (mod_id, bytes.fromhex(edit['new']))
+        self.assertEqual(dupes, [0x4020097C])
+        self.assertEqual(writers[0x4020097C][0], 'uileds')
+        for va, (mod_id, new) in sorted(writers.items()):
+            off = va - BASE
+            self.assertEqual(self.intended[off:off + len(new)], new,
+                             f'{mod_id} edit at 0x{va:08x} did not land '
+                             '(or a later edit superseded it wrongly)')
+        # The brief's named sites, documented (all inside the loop above):
+        # groupstub 38 B @0x40338708, LED wrapper @0x40338730, slot word
+        # 47a5e194 @0x4020097C, icon hook 4eb9467a0000 @0x400592b8.
+        self.assertEqual(self._spec('groupsep')['edits'][0]['va'], 0x40338708)
+        self.assertEqual(len(bytes.fromhex(
+            self._spec('groupsep')['edits'][0]['new'])), 38)
+        uileds = self._spec('uileds')['edits']
+        wrapper = next(e for e in uileds if e['va'] == 0x40338730)
+        slot = next(e for e in uileds if e['va'] == 0x4020097C)
+        self.assertEqual(slot['new'], '47a5e194')
+        self.assertEqual(self._spec('dt2icons')['edits'][0]['va'], 0x400592B8)
+        self.assertEqual(self._spec('dt2icons')['edits'][0]['new'],
+                         '4eb9467a0000')
+
+    def test_deterministic_two_v11_builds(self):
+        out_b = self.directory/'build-b'
+        doc_b = stage.build(PARENT, out_b, v11=True, donor=DONOR)
+        # Determinism signal: main_sha256 + every receipt top-level field
+        # (the brief's check — never the receipt file hash), plus the
+        # image bytes themselves.
+        self.assertEqual(doc_b['main_sha256'], self.doc['main_sha256'])
+        self.assertEqual(set(doc_b), set(self.doc))
+        for key in self.doc:
+            self.assertEqual(doc_b[key], self.doc[key],
+                             f'receipt top-level field {key!r} differs')
+        self.assertEqual((out_b/'main-os.bin').read_bytes(), self.staged)
+        self.assertEqual((out_b/'expanded/main-os.bin').read_bytes(),
+                         self.intended)
+
+    def test_refusal_flipped_groupsep_guard_writes_nothing(self):
+        # Fixture: a throwaway specs_v11 copy with one flipped guard byte
+        # in groupsep.json and its SOURCE.json pin re-matched — so the
+        # refusal comes from the guard check, not the pin check. The
+        # stage's V1.1 loader is pointed at the fixture and restored.
+        fixture = self.directory/'fixture'
+        fixture.mkdir()
+        shutil.copytree(ROOT/'port/mods/specs_v11', fixture/'specs_v11')
+        shutil.copyfile(ROOT/'port/mods/specs_v11.py',
+                        fixture/'specs_v11.py')
+        spec_path = fixture/'specs_v11'/'groupsep.json'
+        spec = json.loads(spec_path.read_text())
+        guard = spec['guards'][0]
+        flipped = bytearray(bytes.fromhex(guard['bytes']))
+        flipped[0] ^= 0xFF
+        guard['bytes'] = flipped.hex()
+        spec_path.write_text(json.dumps(spec, indent=2) + '\n')
+        source = json.loads((fixture/'specs_v11'/'SOURCE.json').read_text())
+        source['files']['groupsep.json']['sha256'] = \
+            hashlib.sha256(spec_path.read_bytes()).hexdigest()
+        (fixture/'specs_v11'/'SOURCE.json').write_text(
+            json.dumps(source, indent=2) + '\n')
+
+        saved = stage.v11_specs
+        stage.v11_specs = _load_module('v11_specs_fixture',
+                                       fixture/'specs_v11.py')
+        try:
+            out = self.directory/'refused'
+            with self.assertRaises(ValueError) as ctx:
+                stage.build(PARENT, out, v11=True, donor=DONOR)
+            self.assertIn('groupsep', str(ctx.exception))
+            self.assertFalse(out.exists())
+        finally:
+            stage.v11_specs = saved
 
 
 if __name__ == '__main__':
