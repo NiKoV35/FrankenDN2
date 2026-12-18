@@ -4,7 +4,11 @@
   "files": {
     "groupsep.json": {
       "sha256": "1d5f2a13e78b25102ce673fd074e6ca93bc3ebc4a1da87aad1f703111d998d8f",
-      "source": "hand-assembled 3-group group_fn stub from spike A §3; objdump -D round-trip verified against the plan's listing (Task 2)"
+      "source": "hand-assembled 3-group group_fn stub from spike A \u00a73; objdump -D round-trip verified against the plan's listing (Task 2)"
+    },
+    "uileds.json": {
+      "sha256": "a794b7e8758bf9017841925119ce493e514864c26b5828719c554fb05a8bad27",
+      "source": "hand-encoded from proven ptn_leds encodings (directjump blob @0xA4, spike C \u00a74.1/\u00a71.7) + plan listing; getter re-called per claim (SET_LED d0=status); objdump -D round-trip verified (Task 3)"
     }
   }
 }

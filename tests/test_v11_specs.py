@@ -94,6 +94,47 @@ GROUPSEP_NEW = ('202f00040c800000000a62160c8000000004670662087001'
                 '4e7570034e7570024e7570004e75')
 
 
+# Final bytes of the uileds LED wrapper (76 B, 4-aligned, no padding),
+# hand-encoded from the proven ptn_leds encodings (directjump blob @0xA4)
+# and verified by objdump -D round-trip. Tail is JMP (4EF9), not JSR
+# (4EB9); the single branch is 8-bit (673c -> stock_tail). SET_LED returns
+# a status in d0, NOT the manager, so the singleton getter is re-called
+# before each claim (ledger ruling, Task 3).
+UILEDS_WRAPPER = ('206f00044a280021673c4eb94018aabc4878006148780002'
+                  '4878000f2f004eb94002c3184fef00104eb94018aabc4878'
+                  '006148780002487800102f004eb94002c3184fef00104ef9'
+                  '467900a4')
+
+
+class UiledsSpec(unittest.TestCase):
+    def test_uileds_wrapper_shape(self):
+        data = bytes.fromhex(UILEDS_WRAPPER)
+        self.assertEqual(len(data), 76)
+        self.assertEqual(len(data) % 4, 0)
+
+    def test_uileds_spec_content(self):
+        spec = v11.load('uileds')
+        self.assertEqual(len(spec['edits']), 2)
+        edit_pad, edit_slot = spec['edits']
+        self.assertEqual(edit_pad['va'], 0x40338730)
+        self.assertEqual(edit_pad['stock'], '00' * 76)
+        self.assertEqual(edit_pad['new'], UILEDS_WRAPPER)
+        self.assertEqual(edit_slot['va'], 0x4020097C)
+        self.assertEqual(edit_slot['stock'], '467900a4')
+        self.assertEqual(edit_slot['new'], '47a5e194')
+        self.assertEqual(len(bytes.fromhex(edit_slot['stock'])),
+                         len(bytes.fromhex(edit_slot['new'])))
+        guards = {g['va']: g['bytes'] for g in spec['guards']}
+        self.assertEqual(guards[0x40338730], '00' * 334)
+        self.assertEqual(guards[0x4020097C], '467900a4')
+
+    def test_uileds_pin_matches_file(self):
+        pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
+        data = (v11.SPECS_V11_DIR/'uileds.json').read_bytes()
+        self.assertEqual(pins['uileds.json']['sha256'],
+                         hashlib.sha256(data).hexdigest())
+
+
 class GroupsepSpec(unittest.TestCase):
     def test_groupsep_spec_content(self):
         spec = v11.load('groupsep')
