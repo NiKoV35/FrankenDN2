@@ -9,6 +9,10 @@
     "uileds.json": {
       "sha256": "a794b7e8758bf9017841925119ce493e514864c26b5828719c554fb05a8bad27",
       "source": "hand-encoded from proven ptn_leds encodings (directjump blob @0xA4, spike C \u00a74.1/\u00a71.7) + plan listing; getter re-called per claim (SET_LED d0=status); objdump -D round-trip verified (Task 3)"
+    },
+    "dt2icons.json": {
+      "sha256": "8cafb87d902a18a8180b5ac820958a4094ec52c3b9ed9be4f622db773ee77aac",
+      "source": "hand-encoded icon stub (8-bit branches, objdump -D round-trip verified at 0x467A0000, Task 4) + deterministic chunk layout (T table / 4 descriptors / 8 zero plane slots); donor plane hashes pinned from the scratch-only DT2 extraction, glyph-verified against spike B Q3"
     }
   }
 }

@@ -12,6 +12,7 @@ import hashlib
 import importlib.util
 import json
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -153,6 +154,126 @@ class GroupsepSpec(unittest.TestCase):
         pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
         data = (v11.SPECS_V11_DIR/'groupsep.json').read_bytes()
         self.assertEqual(pins['groupsep.json']['sha256'],
+                         hashlib.sha256(data).hexdigest())
+
+
+# Final bytes of the dt2icons icon stub (80 B region: 78 B code + 2 B nop
+# pad, T table 4-aligned after). Hand-encoded per the Task-2 ruling: 8-bit
+# branches only, objdump -D round-trip verified instruction-for-instruction
+# at 0x467A0000 (Task 4). done2 replicates the stock early-return epilogue
+# (0x4005933C: moveml/lea/rts) after dropping the jsr ret slot; the draw
+# path replicates the stock case tail (0x400592D6..0x40059336) byte-for-byte
+# with the descriptor pointer in d1 (stock uses d0; d1 is free under the hook).
+DT2ICONS_STUB = ('0c400004' '633a' '588f' '0c40000a' '6234' '41f9467a0050'
+                 '5b80' '22300c00' '42af0020' '5384' '5483' '2f44001c'
+                 '2f410014' '2f430018' '2f420010' '4cd7001c' '4fef000c'
+                 '4ef9401157fc' '4e75' '588f' '4cd7001c' '4fef000c' '4e75'
+                 '4e71')
+
+DT2ICONS_CHUNK_VA = 0x467A0000
+DT2ICONS_TABLE_OFF = 0x50        # 6 descriptor-pointer longwords
+DT2ICONS_DESC_OFF = 0x68         # 4 descriptors x 28 B
+DT2ICONS_PLANES_OFF = 0xD8       # 8 plane slots x 44 B (ZERO in spec blob)
+DT2ICONS_BLOB_LEN = 568
+
+DT2ICONS_HOOK_STOCK = '7204b280657e'   # moveq #4,%d1; cmpl %d0,%d1; bcss
+DT2ICONS_HOOK_NEW = '4eb9467a0000'     # jsr 0x467A0000 (stub at chunk offset 0)
+DT2ICONS_EPILOGUE_STOCK = '4cd7001c4fef000c4e75'  # 0x4005933C early return
+
+# Donor pins (spike B §Q3; donor file offset = donor_va - 0x40000400; donor
+# bytes live only in /Users/nikov/IA/build/v1.1-spike/donor-dt2/, pinned here
+# as sha256 and injected at build time). NOTE: oneshot_mask, werp_pattern,
+# repitch_pattern and grid_pattern are byte-identical in the donor (all
+# 11 rows = 0xfe000000: rectangular mask / solid-bar patterns) — verified by
+# glyph decode (pattern & mask) against the spike B §Q3 decoded art.
+DT2ICONS_DONOR_SHA = '57bb4dfa8df07d846adc72fdb4fb0d3cd3c5680c524bf498338460207e008e7d'
+DT2ICONS_DONOR_PLANES = [
+    ('oneshot_pattern', 0x402FEA60,
+     '06fa5446e2aa05b445d8a6ba7040ce0994f4bbf24cfb60e83425ec24ce8c8acc'),
+    ('oneshot_mask', 0x402FEA34,
+     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
+    ('werp_pattern', 0x402EFA74,
+     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
+    ('werp_mask', 0x402EFAA0,
+     '9a4941255bd01884d86eddb9247237d9a26e7cdf90f298504668405a85893604'),
+    ('repitch_pattern', 0x402F8580,
+     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
+    ('repitch_mask', 0x402F85AC,
+     'ce9c960b8c103b316d0dc355d232fa26933c325ab241cade691c48b4b698f0de'),
+    ('grid_pattern', 0x402F37DC,
+     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
+    ('grid_mask', 0x402F3808,
+     'bb2389e098779e3a791b42c1c517681ccfba765fb17939966ed272a2871eae87'),
+]
+
+
+class Dt2iconsSpec(unittest.TestCase):
+    def test_dt2icons_stub_shape(self):
+        data = bytes.fromhex(DT2ICONS_STUB)
+        self.assertEqual(len(data), 80)
+        self.assertEqual(len(data) % 4, 0)
+
+    def test_dt2icons_spec_content(self):
+        spec = v11.load('dt2icons')
+        # Hook edit: 6 B jsr over the stock bound-check trio.
+        self.assertEqual(len(spec['edits']), 1)
+        edit = spec['edits'][0]
+        self.assertEqual(edit['va'], 0x400592B8)
+        self.assertEqual(edit['stock'], DT2ICONS_HOOK_STOCK)
+        self.assertEqual(edit['new'], DT2ICONS_HOOK_NEW)
+        self.assertEqual(len(bytes.fromhex(edit['stock'])), 6)
+        self.assertEqual(len(bytes.fromhex(edit['new'])), 6)
+        # Guards: hook site (mirrors the edit) + the early-return epilogue
+        # done2 replicates.
+        guards = {g['va']: g['bytes'] for g in spec['guards']}
+        self.assertEqual(guards[0x400592B8], DT2ICONS_HOOK_STOCK)
+        self.assertEqual(guards[0x4005933C], DT2ICONS_EPILOGUE_STOCK)
+        # Chunk: code.va, blob length/alignment, stub at offset 0.
+        code = spec['code']
+        self.assertEqual(code['va'], DT2ICONS_CHUNK_VA)
+        blob = bytes.fromhex(code['blob'])
+        self.assertEqual(len(blob), DT2ICONS_BLOB_LEN)
+        self.assertEqual(len(blob) % 4, 0)
+        self.assertEqual(blob[:0x50], bytes.fromhex(DT2ICONS_STUB))
+        # T: descriptor pointer table, index = id-5; Werp/Stretch and
+        # Grid/Slice share descriptors (owner decision 3).
+        desc_va = DT2ICONS_CHUNK_VA + DT2ICONS_DESC_OFF
+        plane_va = DT2ICONS_CHUNK_VA + DT2ICONS_PLANES_OFF
+        table = [int.from_bytes(blob[DT2ICONS_TABLE_OFF + 4*i:
+                                      DT2ICONS_TABLE_OFF + 4*i + 4], 'big')
+                 for i in range(6)]
+        self.assertEqual(table, [desc_va + 28*k
+                                 for k in (0, 1, 1, 2, 3, 3)])
+        # D: 4 descriptors x 28 B {vtable, h=11, w=7, rowWords=1, pattern,
+        # mask, flag=0}; pattern/mask VAs are the slot VAs.
+        for i in range(4):
+            off = DT2ICONS_DESC_OFF + 28*i
+            fields = struct.unpack('>IIIIIII', blob[off:off + 28])
+            self.assertEqual(fields, (0x4020650C, 0x0B, 0x07, 1,
+                                      plane_va + 44*(2*i),
+                                      plane_va + 44*(2*i + 1), 0))
+        # P: 8 plane slots x 44 B, ZERO in the spec blob (donor injection).
+        self.assertEqual(blob[DT2ICONS_PLANES_OFF:], b'\x00' * 352)
+        # Labels: chunk-relative landmarks consistent with the layout.
+        labels = spec['labels']
+        self.assertEqual(labels['entry'], DT2ICONS_CHUNK_VA)
+        self.assertEqual(labels['table'],
+                         DT2ICONS_CHUNK_VA + DT2ICONS_TABLE_OFF)
+        # Assets: donor file pin + 8 plane pins in slot order.
+        assets = spec['assets']
+        self.assertEqual(assets['donor_sha256'], DT2ICONS_DONOR_SHA)
+        planes = assets['planes']
+        self.assertEqual(len(planes), 8)
+        for entry, (name, donor_va, sha) in zip(planes,
+                                                DT2ICONS_DONOR_PLANES):
+            self.assertEqual(entry['name'], name)
+            self.assertEqual(entry['donor_va'], donor_va)
+            self.assertEqual(entry['sha256'], sha)
+
+    def test_dt2icons_pin_matches_file(self):
+        pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
+        data = (v11.SPECS_V11_DIR/'dt2icons.json').read_bytes()
+        self.assertEqual(pins['dt2icons.json']['sha256'],
                          hashlib.sha256(data).hexdigest())
 
 
