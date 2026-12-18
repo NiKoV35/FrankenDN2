@@ -160,14 +160,19 @@ class GroupsepSpec(unittest.TestCase):
 # Final bytes of the dt2icons icon stub (80 B region: 78 B code + 2 B nop
 # pad, T table 4-aligned after). Hand-encoded per the Task-2 ruling: 8-bit
 # branches only, objdump -D round-trip verified instruction-for-instruction
-# at 0x467A0000 (Task 4). done2 replicates the stock early-return epilogue
-# (0x4005933C: moveml/lea/rts) after dropping the jsr ret slot; the draw
-# path replicates the stock case tail (0x400592D6..0x40059336) byte-for-byte
-# with the descriptor pointer in d1 (stock uses d0; d1 is free under the hook).
+# at 0x467A0000 (Task 4). The shared `addql #4,%sp` at 0x06 drops the stub's
+# own jsr ret (sp -> the saved d2-d4 block base, the stock epilogue's frame);
+# done2 is then the bare stock early-return epilogue (0x4005933C:
+# moveml/lea/rts). The done2-side second `588f` shipped by Task 4 was a
+# final-review defect (moveml read the wrong slots and rts jumped into the
+# caller's frame); fixed to a nop -- the bhis target 0x42 is unchanged and
+# the blob length/offsets are untouched. The draw path replicates the stock
+# case tail (0x400592D6..0x40059336) byte-for-byte with the descriptor
+# pointer in d1 (stock uses d0; d1 is free under the hook).
 DT2ICONS_STUB = ('0c400004' '633a' '588f' '0c40000a' '6234' '41f9467a0050'
                  '5b80' '22300c00' '42af0020' '5384' '5483' '2f44001c'
                  '2f410014' '2f430018' '2f420010' '4cd7001c' '4fef000c'
-                 '4ef9401157fc' '4e75' '588f' '4cd7001c' '4fef000c' '4e75'
+                 '4ef9401157fc' '4e75' '4e71' '4cd7001c' '4fef000c' '4e75'
                  '4e71')
 
 DT2ICONS_CHUNK_VA = 0x467A0000

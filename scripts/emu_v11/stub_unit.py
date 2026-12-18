@@ -18,7 +18,18 @@ Focus 1). This script pins their observable contracts on the booted machine:
   sequence; the per-id raw mapping is asserted alongside it);
 * the icon stub's skip path -- ids 0..4 on a synthetic frame: bare rts to the
   planted return word, d0/d2/d3/d4 preserved, A7 consumed exactly one return
-  word, and not one byte of the frame window written (Review Focus 1).
+  word, and not one byte of the frame window written (Review Focus 1);
+* the icon stub's done2 path -- ids > 10 unsigned, plus id=-1 (blss
+  tests X/Z: unsigned 0xFFFFFFFF is not < 4, so -1 falls through to
+  done2 too): the bare stock early-return epilogue at the saved-block
+  base -- d2-d4 restored from the block, the drawer ret popped, zero
+  window writes (final-review finding 1: previously byte-pinned only,
+  never driven);
+* the icon stub's draw path -- ids 5..10 through the stub's real code AND
+  the stock tail function at 0x401157fc: the T-table descriptor for the id
+  is staged into the frame, d2 points at a zeroed SPARE stand-in so the
+  stock function takes its early-exit branch, and the run returns cleanly
+  through the planted drawer-ret slot (final-review finding 1).
 
 Run with the pinned digikit's venv:
 
@@ -57,6 +68,18 @@ ID_TO_PLANES = {5: 'oneshot', 6: 'werp', 7: 'werp', 8: 'repitch', 9: 'grid', 10:
 # CALL_SP (0x46A80000), CALL_RET (0x46A8F000) and RING0 (0x46B00000).
 SP0 = 0x46A91000
 WIN_LO, WIN_HI = SP0 - 64, SP0 + 192
+
+# done2/draw frames (final-review fix wave): two return words -- the stub's
+# own jsr ret at [SP0] and the drawer ret at [SP0+16] (the stock frame's
+# P+12 slot that done2's rts and the stock tail function's rts pop). The
+# saved d2-d4 block sits at [SP0+4..SP0+15]. D2PTR is a zeroed SPARE region:
+# the draw path stages d2 there as the %a4 row-object stand-in, so the stock
+# tail function takes its early-exit branch and returns without dereferencing
+# anything unplantable.
+DONE2_IDS = [11, 255, -1]        # id=-1 joins done2: blss tests X/Z, unsigned 0xFFFFFFFF is not < 4
+DRAW_IDS = [5, 6, 7, 8, 9, 10]
+D2PTR = 0x46A92000               # zeroed SPARE stand-in for %a4 (clear of SP0/CALL_*/RING0)
+D2_MARK, D3_MARK, D4_MARK = 0xD2D2D2D2, 0xD3D3D3D3, 0xD4D4D4D4
 
 
 def va(v) -> int:
@@ -209,6 +232,105 @@ def _icon_stub_one(k, h, uc, cfkit, mc, ident, results):
     check(results, f'icon stub id={ident}: rts-to-CALL_RET, regs kept, no writes', ok, detail)
 
 
+def icon_stub_done2(k, cfkit, mc, results):
+    """done2 (ids > 10 unsigned, plus id=-1 -- blss tests X/Z, so unsigned
+    0xFFFFFFFF is not < 4 and -1 falls through to done2): the bare stock
+    early-return epilogue (moveml/lea/rts) at the saved-block base.
+    Final-review finding 1: previously byte-pinned only; the shipped second
+    addq made the epilogue run at sp+4 -- restoring the wrong slots and
+    rts-ing into the caller's frame -- so this path is now driven on a
+    synthetic frame."""
+    h, uc = k.h, k.h.uc
+    try:
+        for ident in DONE2_IDS:
+            _done2_one(k, h, uc, cfkit, mc, ident, results)
+    except Exception as exc:                                       # noqa: BLE001
+        check(results, 'done2 path executable', False, f'{type(exc).__name__}: {exc}')
+
+
+def _done2_one(k, h, uc, cfkit, mc, ident, results):
+    """One synthetic-frame call of the icon stub's done2 routing."""
+    saved = [uc.reg_read(x) for x in cfkit.REGS]
+    pc_saved = uc.reg_read(mc.UC_M68K_REG_PC)
+    h.w(WIN_LO, b''.join(emu_env.be(0xA5A50000 + i) for i in range((WIN_HI - WIN_LO) // 4)))
+    h.w(SP0, emu_env.be(cfkit.CALL_RET)
+        + emu_env.be(D2_MARK) + emu_env.be(D3_MARK) + emu_env.be(D4_MARK)
+        + emu_env.be(cfkit.CALL_RET))     # jsr ret | saved d2-d4 | drawer ret
+    uc.reg_write(mc.UC_M68K_REG_D0, ident & 0xFFFFFFFF)
+    for reg, v in (('D2', D2_MARK), ('D3', D3_MARK), ('D4', D4_MARK)):
+        uc.reg_write(getattr(mc, f'UC_M68K_REG_{reg}'), v)
+    uc.reg_write(mc.UC_M68K_REG_A7, SP0)
+    before = h.r(WIN_LO, WIN_HI - WIN_LO)
+    k.h.fastemu.run_until(h.m, emu_env.DT2ICONS_CHUNK, cfkit.CALL_RET, 5_000_000)
+    pc = uc.reg_read(mc.UC_M68K_REG_PC)
+    a7 = uc.reg_read(mc.UC_M68K_REG_A7)
+    d0 = uc.reg_read(mc.UC_M68K_REG_D0)
+    d2 = uc.reg_read(mc.UC_M68K_REG_D2)
+    d3 = uc.reg_read(mc.UC_M68K_REG_D3)
+    d4 = uc.reg_read(mc.UC_M68K_REG_D4)
+    after = h.r(WIN_LO, WIN_HI - WIN_LO)
+    for x, v in zip(cfkit.REGS, saved):
+        uc.reg_write(x, v)
+    uc.reg_write(mc.UC_M68K_REG_PC, pc_saved)
+    want_a7 = SP0 + 20                      # done2: jsr ret + 12-B saved block
+    ok = (pc == cfkit.CALL_RET and a7 == want_a7
+          and d0 == (ident & 0xFFFFFFFF) and (d2, d3, d4) == (D2_MARK, D3_MARK, D4_MARK)
+          and before == after)
+    detail = (f'pc={pc:#x} a7={a7:#x} d0={d0:#x} done2 '
+              f'writes={"none" if before == after else "YES"}')
+    check(results, f'icon stub id={ident}: done2 routing -- '
+                   'clean rts, d2-d4 restored, no writes', ok, detail)
+
+
+def icon_stub_draw(k, cfkit, mc, results):
+    """The draw path (ids 5..10) through the stub's real code AND the stock
+    tail function. Final-review finding 1: previously byte-pinned and
+    statically paired only. d2 points at a zeroed SPARE stand-in, so the
+    stock function takes its early-exit branch and rts back through the
+    planted drawer-ret slot; the staged descriptor proves the per-id
+    T-table selection dynamically."""
+    h, uc = k.h, k.h.uc
+    try:
+        h.w(D2PTR, b'\0' * 64)
+        for ident in DRAW_IDS:
+            _draw_one(k, h, uc, cfkit, mc, ident, results)
+    except Exception as exc:                                       # noqa: BLE001
+        check(results, 'draw path executable', False, f'{type(exc).__name__}: {exc}')
+
+
+def _draw_one(k, h, uc, cfkit, mc, ident, results):
+    """One synthetic-frame draw-path call of the icon stub for a single id."""
+    saved = [uc.reg_read(x) for x in cfkit.REGS]
+    pc_saved = uc.reg_read(mc.UC_M68K_REG_PC)
+    h.w(WIN_LO, b''.join(emu_env.be(0xA5A50000 + i) for i in range((WIN_HI - WIN_LO) // 4)))
+    h.w(SP0, emu_env.be(cfkit.CALL_RET)
+        + emu_env.be(D2_MARK) + emu_env.be(D3_MARK) + emu_env.be(D4_MARK)
+        + emu_env.be(cfkit.CALL_RET))
+    uc.reg_write(mc.UC_M68K_REG_D0, ident)
+    for reg, v in (('D2', D2PTR), ('D3', D3_MARK), ('D4', D4_MARK)):
+        uc.reg_write(getattr(mc, f'UC_M68K_REG_{reg}'), v)
+    uc.reg_write(mc.UC_M68K_REG_A7, SP0)
+    k.h.fastemu.run_until(h.m, emu_env.DT2ICONS_CHUNK, cfkit.CALL_RET, 5_000_000)
+    pc = uc.reg_read(mc.UC_M68K_REG_PC)
+    a7 = uc.reg_read(mc.UC_M68K_REG_A7)
+    d2 = uc.reg_read(mc.UC_M68K_REG_D2)
+    d3 = uc.reg_read(mc.UC_M68K_REG_D3)
+    d4 = uc.reg_read(mc.UC_M68K_REG_D4)
+    want_desc = int.from_bytes(h.r(emu_env.DT2ICONS_CHUNK + T_OFF + 4 * (ident - 5), 4), 'big')
+    staged = struct.unpack('>4I', h.r(SP0 + 20, 16))   # d2 | descriptor | d3+2 | d4-1
+    for x, v in zip(cfkit.REGS, saved):
+        uc.reg_write(x, v)
+    uc.reg_write(mc.UC_M68K_REG_PC, pc_saved)
+    ok = (pc == cfkit.CALL_RET and a7 == SP0 + 20
+          and (d2, d3, d4) == (D2_MARK, D3_MARK, D4_MARK)
+          and staged == (D2PTR, want_desc,
+                         (D3_MARK + 2) & 0xFFFFFFFF, (D4_MARK - 1) & 0xFFFFFFFF))
+    detail = (f'pc={pc:#x} a7={a7:#x} desc={staged[1]:#x} T[{ident - 5}]={want_desc:#x}'
+              + ('' if ok else f' staged={tuple(f"{x:#x}" for x in staged)}'))
+    check(results, f'icon stub id={ident} draw: T[{ident - 5}] descriptor staged, '
+                   'clean rts through the stock tail', ok, detail)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('--image', type=pathlib.Path, required=True,
@@ -242,6 +364,8 @@ def main() -> int:
     presence_checks(k, specs, results)
     group_sweep(k, results)
     icon_stub_skip(k, cfkit, mc, results)
+    icon_stub_done2(k, cfkit, mc, results)
+    icon_stub_draw(k, cfkit, mc, results)
 
     bad = [name for name, ok, _ in results if not ok]
     record['checks'] = [{'name': n, 'ok': ok, 'detail': d} for n, ok, d in results]

@@ -55,11 +55,11 @@
   "stable_baseline": "R028",
   "previous_stable": "R012",
   "outputs": {
-    "main_sha256": "6937e5362d69cba70dc6235b38b5a3881fc3c9681bf474e186f57ff1e3fb6db9",
-    "expanded_main_sha256": "eb24887a2158cf89bb85d46a348f2a5129340412593b20839dcc2ad88a0a1d29",
+    "main_sha256": "0207c018ad5490de7cc12d83767a93b0ae2c951331c0e8194cc1632384877907",
+    "expanded_main_sha256": "dd31c780c1b9d866288796639c6982a93fbe1cfb5aacdea904da74db1d03fe08",
     "runtime_sha256": "205912f87f97b9d4a1e63c337caf2e805bb6fab1270911f3ee72f749cbe288da",
     "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
-    "sysex_sha256": "0eeacfcf212f6a8c1f5f92c800bc71e62f618328ea628771e9e5f6f00d1572ab",
+    "sysex_sha256": "6bffcad1a279cfcd0be0966ab1a476e795524a33f20c888546d79a0d20e2d84f",
     "sysex_bytes": 2582048,
     "sysex_name": "V1.1.syx"
   },
@@ -68,7 +68,7 @@
     {
       "id": "groupsep",
       "summary": "Separator between the DN2 and DT2 machine groups in the machine list: the group stub in the R028 runtime-copy window rewritten (pure image edit, no chunk), so the browse list draws a separator line between the two blocks (two separators per list vs stock's one). V1.1 list order {0,2,1,3,5,6,7,8,9,10,4}; the group vector is pinned by the stub unit.",
-      "emulator_status": "verified (record section 4.1): stub unit 17/17 on the booted V1.1 image -- group vector [1,1,1,1,2,2,2,2,2,2,3,0,0,0] and per-id map [1,1,1,1,3,2,2,2,2,2,2,0,0,0] through Kit.call, presence check on the runtime stub; the 29-case regression is 27/29 identical to V1.0 run-8 (record section 5).",
+      "emulator_status": "verified (record sections 4.1/7): stub unit 26/26 on the booted V1.1 image -- group vector [1,1,1,1,2,2,2,2,2,2,3,0,0,0] and per-id map [1,1,1,1,3,2,2,2,2,2,2,0,0,0] through Kit.call, presence check on the runtime stub; the 29-case regression is 27/29 identical to V1.0 run-8 (record section 5).",
       "hardware_status": "pending (Task 12 protocol: rendered two-separator confirmation is a hardware trial item)"
     },
     {
@@ -80,18 +80,18 @@
     {
       "id": "dt2icons",
       "summary": "Donor Digitakt II icons for machine ids 5-10 (Oneshot/Werp/Stretch/Repitch/Grid/Slice) while browsing; MIDI id 4 keeps the stock icon. First V1.1 chunk: a 124 B copier extent (5-extent table, no copier change) carrying the icon stub, T table, four descriptors (Werp+Stretch and Grid+Slice share one each -- owner ruling: faithful donor art) and eight donor pixel planes injected at build time from the hash-pinned scratch-only DT2 extraction (57bb4dfa...; donor bytes never enter the repository).",
-      "emulator_status": "verified up to the render boundary (record sections 4.1/4.4): stub unit 17/17 -- chunk presence, per-id T-table descriptor pairing, all eight plane slots sha-matching the spec pins, icon stub skip path (ids 0..4) clean. Rendered glyph confirmation deferred to Task 12 hardware under the fallback clause.",
+      "emulator_status": "verified up to the render boundary (record sections 4.1/4.4/7): stub unit 26/26 -- chunk presence, per-id T-table descriptor pairing, all eight plane slots sha-matching the spec pins, and all three stub paths driven on synthetic frames: skip (ids 0..4), done2 (ids 11/255/-1 -- final-review fix wave: the shipped second addql replaced by a nop, bare stock epilogue) and draw (ids 5..10 through the stock tail function, per-id descriptor staging). Rendered glyph confirmation deferred to Task 12 hardware under the fallback clause.",
       "hardware_status": "pending (Task 12: DT2 icon glyph trials for ids 5-10)"
     }
   ],
   "validation": {
     "hardware_confirmed": [],
     "offline_checked": [
-      "Emulator verification record (Tasks 9-10): docs/verification/v1.1-emulator.md - boot gate PASS on the expanded projection (ruling B6), stub unit 17/17 (presence, groupsep vector, icon stub skip path, plane sha pins), 29-case regression 27/29 identical to the V1.0 run-8 signature (B8 stands, zero fault-watch hits). Rendered-UI confirmations (uileds colour, two separators, DT2 glyphs) deferred to hardware under the fallback clause (record section 4). Hardware confirmation pending (Task 12 protocol: docs/releases/v1.1-hardware-protocol.md).",
+      "Emulator verification record (Tasks 9-10 + final-review fix wave): docs/verification/v1.1-emulator.md - boot gate PASS on the expanded projection (ruling B6), stub unit 26/26 (presence, groupsep vector, icon stub skip/done2/draw paths, plane sha pins), 29-case regression 27/29 identical to the V1.0 run-8 signature (B8 stands, zero fault-watch hits) -- all re-run on the fix-wave image (record section 7). Rendered-UI confirmations (uileds colour, two separators, DT2 glyphs) deferred to hardware under the fallback clause (record section 4). Hardware confirmation pending (Task 12 protocol: docs/releases/v1.1-hardware-protocol.md).",
       "Spec/chunk identity chain: the V1.1 spec set (port/mods/specs_v11/) carries its own pins (origin frankendn2-original); the dt2icons chunk is byte-identical spec == receipt == in-image, and all eight donor plane slots sha-match their spec pins at runtime (record section 4.1). The five vendored mods' pins remain in port/mods/specs/SOURCE.json from the dnfw pin 3e0a73f.",
       "Donor provenance: the dt2icons planes are injected at build time from the scratch-only DT2 extraction at /Users/nikov/IA/build/v1.1-spike/donor-dt2/section_3_MAIN_OS.bin (sha256 57bb4dfa8df07d846adc72fdb4fb0d3cd3c5680c524bf498338460207e008e7d, 3,275,616 B, pinned in the spec set and re-verified by the stage refuse-on-mismatch); donor bytes never enter the repo. Extraction recipe: docs/releases/v1.1-hardware-protocol.md.",
       "DSP provenance: V1.1 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256 = the fresh R028 build's section 7 = the hardware-verified V1.0 gate image's extracted section 7); the r028-p2 dev parent's syx carries the R025-base section 7 (1b858714...) and is not used.",
-      "Clean reproducibility gate (Task 11 Step 4): python3 -B build.py --target V1.1 reproduces the exact syx 0eeacfcf... (2,582,048 B) from committed sources + the two official OS files + the hash-pinned donor -- 'Exact V1.1 verified'; the manifest's image hashes are re-verified against the fresh build's outputs (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Clean reproducibility gate (Task 11 Step 4; re-run for the final-review fix wave, record section 7): python3 -B build.py --target V1.1 reproduces the exact syx 6bffcad1... (2,582,048 B) from committed sources + the two official OS files + the hash-pinned donor -- 'Exact V1.1 verified'; the manifest's image hashes are re-verified against the fresh build's outputs (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
       "V1.0 gate chain re-run (Review Focus 5): python3 -B build.py --target V1.0 still reproduces 66746b13... (2,581,792 B) -- 'Exact V1.0 verified'; releases/v1.0.json stays untouched as the historical record."
     ]
   },
@@ -100,7 +100,7 @@
     "exact_main_dsp_and_sysex": true,
     "private_sample_bank_required": false,
     "browser_backend_verified": false,
-    "notes": "The CLI build (`python3 build.py --target V1.1`) reproduces V1.1's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files + the hash-pinned donor extraction: port/mods/build_v11.py chains the gate-configured R028 build (official inputs, no sample bank) into the V1.1 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.1 --donor: the five vendored mods plus groupsep/uileds/dt2icons), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest; verified byte-identical on 2026-12-18 (gate rebuild). The dt2icons donor planes are injected at build time from the scratch-only DT2 extraction (sha256 57bb4dfa... pinned by the spec set; extraction recipe: docs/releases/v1.1-hardware-protocol.md) -- donor bytes never enter the repo, and the stage re-verifies the pin refuse-on-mismatch. DSP provenance: V1.1 ships the R028 chain's DSP ae315fc0... - not the r028-p2 dev parent's syx section 7 (1b858714..., the R025 base that parent's syx carried). Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1 browser parity is not supported."
+    "notes": "The CLI build (`python3 build.py --target V1.1`) reproduces V1.1's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files + the hash-pinned donor extraction: port/mods/build_v11.py chains the gate-configured R028 build (official inputs, no sample bank) into the V1.1 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.1 --donor: the five vendored mods plus groupsep/uileds/dt2icons), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest; verified byte-identical on 2026-12-18 (gate rebuild; re-verified byte-identical for the final-review fix wave -- record section 7). The dt2icons donor planes are injected at build time from the scratch-only DT2 extraction (sha256 57bb4dfa... pinned by the spec set; extraction recipe: docs/releases/v1.1-hardware-protocol.md) -- donor bytes never enter the repo, and the stage re-verifies the pin refuse-on-mismatch. DSP provenance: V1.1 ships the R028 chain's DSP ae315fc0... - not the r028-p2 dev parent's syx section 7 (1b858714..., the R025 base that parent's syx carried). Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1 browser parity is not supported."
   },
   "sample_storage_setup": {
     "automatic_format": false,
@@ -117,7 +117,7 @@
     "Known limitation (directjump+midiarp across a jump): the old pattern's arp stops at the jump - documented actual behavior (V1.0 record section 8.7; inherited). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a Task 12 trial item.",
     "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
     "lfowaves remains deferred: its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe. V1.1 ships the three UI mods; lfowaves is not among them.",
-    "Rendered-UI confirmation of all three UI mods is a Task 12 hardware trial item: the cfkit main-screen path crashes on every R028-lineage image in the emulator (V1.1 record section 4.3: illegal-instruction vector trace at +302.4M after boot400M resume; the stock parent control crashes identically at the same PC/word; ruled emulator-vs-hardware divergence, weakptr diagnostic rejected as evidence), so the rendered led_peek/icon_frame checks could not run as committed gates. The committed emulator gates are the boot gate, the stub unit (17/17) and the 29-case regression (identical to V1.0 run-8). Hardware trials: ch14/15 magenta 0x61 in the pattern view / 0x01 elsewhere; two separators vs stock's one; DT2 icon glyphs for ids 5-10.",
+    "Rendered-UI confirmation of all three UI mods is a Task 12 hardware trial item: the cfkit main-screen path crashes on every R028-lineage image in the emulator (V1.1 record section 4.3: illegal-instruction vector trace at +302.4M after boot400M resume; the stock parent control crashes identically at the same PC/word; ruled emulator-vs-hardware divergence, weakptr diagnostic rejected as evidence), so the rendered led_peek/icon_frame checks could not run as committed gates. The committed emulator gates are the boot gate, the stub unit (26/26) and the 29-case regression (identical to V1.0 run-8). Hardware trials: ch14/15 magenta 0x61 in the pattern view / 0x01 elsewhere; two separators vs stock's one; DT2 icon glyphs for ids 5-10.",
     "USB audio is untested on V1.1 (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
     "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
   ],

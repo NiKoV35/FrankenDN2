@@ -11,8 +11,8 @@
       "source": "hand-encoded from proven ptn_leds encodings (directjump blob @0xA4, spike C \u00a74.1/\u00a71.7) + plan listing; getter re-called per claim (SET_LED d0=status); objdump -D round-trip verified (Task 3)"
     },
     "dt2icons.json": {
-      "sha256": "8cafb87d902a18a8180b5ac820958a4094ec52c3b9ed9be4f622db773ee77aac",
-      "source": "hand-encoded icon stub (8-bit branches, objdump -D round-trip verified at 0x467A0000, Task 4) + deterministic chunk layout (T table / 4 descriptors / 8 zero plane slots); donor plane hashes pinned from the scratch-only DT2 extraction, glyph-verified against spike B Q3"
+      "sha256": "4146d7200b658b8ba5e86a693a7cbe3806d148f7b6008c9b1c134b913d2bf8ec",
+      "source": "hand-encoded icon stub (8-bit branches, objdump -D round-trip verified at 0x467A0000, Task 4) + deterministic chunk layout (T table / 4 descriptors / 8 zero plane slots); donor plane hashes pinned from the scratch-only DT2 extraction, glyph-verified against spike B Q3; final-review fix wave: done2's second addql replaced by a nop (bare stock epilogue), blob length/offsets unchanged"
     }
   }
 }
