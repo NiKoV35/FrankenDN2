@@ -6,12 +6,14 @@ epilogue puts separators/icons on the wrong ids or crashes the list (Review
 Focus 1). This script pins their observable contracts on the booted machine:
 
 * presence -- every patched/runtime byte sequence the specs pin is where the
-  image says it is, at runtime, after boot propagation (groupsep stub and
-  uileds wrapper in the R028 runtime-copy window, the slot retarget, the icon
-  hook, and the whole dt2icons chunk: stub code, T table, descriptors with
-  vtable/geometry/flag fields, and all eight plane slots sha-matching their
-  spec pins -- the pins are the build's own record of the donor bytes, so no
-  donor file is needed here);
+  image says it is, at runtime, after boot propagation (the groupsep stub in
+  the R028 runtime-copy window, the two uileds dark-write immediate flips in
+  the LED handler, the directjump slot word untouched at 0x4020097C -- the
+  DS0059 fix removed the old wrapper/retarget -- the icon hook, and the whole
+  dt2icons chunk: stub code, T table, descriptors with vtable/geometry/flag
+  fields, and all eight plane slots sha-matching their spec pins -- the pins
+  are the build's own record of the donor bytes, so no donor file is needed
+  here);
 * the groupsep vector -- the brief's expected sequence, called through
   Kit.call with the V1.1 LIST order {0,2,1,3,5,6,7,8,9,10,4} plus the
   defensive ids 11/255/-1 (ruling: the brief's vector is the list-order
@@ -141,15 +143,19 @@ def _presence_checks(k, specs, results):
     check(results, 'groupsep stub @0x47a5e16c', got == want,
           f'{len(want)} B' + ('' if got == want else f' got {got.hex()}'))
 
+    # uileds (DS0059 fix): the wrapper/retarget era is gone -- the two
+    # dark-write immediate flips are in the LED handler itself, and the
+    # directjump slot word must still be directjump's (no retarget).
     uileds = specs['uileds']
-    want = spec_edit_bytes(uileds, 0x40338730)
-    got = h.r(emu_env.UILEDWRAP_RUNTIME, len(want))
-    check(results, 'uileds wrapper @0x47a5e194', got == want,
-          f'{len(want)} B' + ('' if got == want else f' got {got.hex()}'))
+    for site, label in ((0x400FA630, 'id15 [UP]'), (0x400FA646, 'id16 [DOWN]')):
+        want = spec_edit_bytes(uileds, site)
+        got = h.r(site, len(want))
+        check(results, f'uileds {label} dark-write @0x{site:08x}', got == want,
+              f'{len(want)} B' + ('' if got == want else f' got {got.hex()}'))
 
     got = h.r(0x4020097C, 4)
-    check(results, 'ptn-leds slot retarget @0x4020097c', got == bytes.fromhex('47a5e194'),
-          f'got {got.hex()}')
+    check(results, 'ptn-leds slot untouched (no uileds retarget) @0x4020097c',
+          got == bytes.fromhex('467900a4'), f'got {got.hex()}')
 
     got = h.r(0x400592B8, 6)
     check(results, 'icon hook jsr @0x400592b8', got == bytes.fromhex('4eb9467a0000'),

@@ -40,7 +40,6 @@ FINGERPRINT = '2da5ab475f89017f'
 
 LED_CACHE = 0x466B7420              # one byte per panel channel: the last colour sent
 GROUPSTUB_RUNTIME = 0x47A5E16C      # groupsep stub (image copy 0x40338708, boot-propagated)
-UILEDWRAP_RUNTIME = 0x47A5E194      # uileds wrapper (image copy 0x40338730)
 DT2ICONS_CHUNK = 0x467A0000         # dt2icons chunk: stub @ +0, T table @ +0x50, D @ +0x68, planes @ +0xD8
 PLANE_BYTES = 44                    # one plane slot: 11 rows x 1 word (the descriptors' h=11 / rowWords=1)
 STAMP_VA = 0x4037FFA8               # the build stamp ("V1.0"/"V1.1")

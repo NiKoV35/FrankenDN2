@@ -328,11 +328,10 @@ class V11StageRealParent(unittest.TestCase):
                                  stage.v1_image.MARKER_OFFSET + 4], b'V1.1')
 
     def test_every_spec_edit_landed_in_the_expanded_image(self):
-        # Last-writer-wins: the 31 edits across the 8 specs target 30 VAs.
-        # The one collision is the designed retarget (Review Focus 4):
-        # uileds supersedes directjump's slot word at 0x4020097C
-        # (467900a4 -> 47a5e194, the wrapper). Every edit lands; a later
-        # edit at the same VA supersedes the earlier one.
+        # The 31 edits across the 8 specs all land on distinct VAs: with the
+        # DS0059 root-cause fix (2026-12-19) uileds no longer retargets
+        # directjump's slot word at 0x4020097C -- the old last-writer-wins
+        # collision (Review Focus 4) is gone. Every edit lands.
         writers = {}
         dupes = []
         for mod_id in MOD_IDS:
@@ -342,23 +341,25 @@ class V11StageRealParent(unittest.TestCase):
                 if va in writers:
                     dupes.append(va)
                 writers[va] = (mod_id, bytes.fromhex(edit['new']))
-        self.assertEqual(dupes, [0x4020097C])
-        self.assertEqual(writers[0x4020097C][0], 'uileds')
+        self.assertEqual(dupes, [])
         for va, (mod_id, new) in sorted(writers.items()):
             off = va - BASE
             self.assertEqual(self.intended[off:off + len(new)], new,
                              f'{mod_id} edit at 0x{va:08x} did not land '
                              '(or a later edit superseded it wrongly)')
         # The brief's named sites, documented (all inside the loop above):
-        # groupstub 38 B @0x40338708, LED wrapper @0x40338730, slot word
-        # 47a5e194 @0x4020097C, icon hook 4eb9467a0000 @0x400592b8.
+        # groupstub 38 B @0x40338708, uileds dark-write flips @0x400FA630
+        # and @0x400FA646, icon hook 4eb9467a0000 @0x400592b8.
         self.assertEqual(self._spec('groupsep')['edits'][0]['va'], 0x40338708)
         self.assertEqual(len(bytes.fromhex(
             self._spec('groupsep')['edits'][0]['new'])), 38)
         uileds = self._spec('uileds')['edits']
-        wrapper = next(e for e in uileds if e['va'] == 0x40338730)
-        slot = next(e for e in uileds if e['va'] == 0x4020097C)
-        self.assertEqual(slot['new'], '47a5e194')
+        self.assertEqual({int(e['va'], 0) if isinstance(e['va'], str)
+                          else e['va'] for e in uileds},
+                         {0x400FA630, 0x400FA646})
+        for e in uileds:
+            self.assertEqual(e['stock'], '4878007148780001')
+            self.assertEqual(e['new'], '4878006148780002')
         self.assertEqual(self._spec('dt2icons')['edits'][0]['va'], 0x400592B8)
         self.assertEqual(self._spec('dt2icons')['edits'][0]['new'],
                          '4eb9467a0000')

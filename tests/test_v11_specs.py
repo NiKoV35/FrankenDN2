@@ -95,39 +95,45 @@ GROUPSEP_NEW = ('202f00040c800000000a62160c8000000004670662087001'
                 '4e7570034e7570024e7570004e75')
 
 
-# Final bytes of the uileds LED wrapper (76 B, 4-aligned, no padding),
-# hand-encoded from the proven ptn_leds encodings (directjump blob @0xA4)
-# and verified by objdump -D round-trip. Tail is JMP (4EF9), not JSR
-# (4EB9); the single branch is 8-bit (673c -> stock_tail). SET_LED returns
-# a status in d0, NOT the manager, so the singleton getter is re-called
-# before each claim (ledger ruling, Task 3).
-UILEDS_WRAPPER = ('206f00044a280021673c4eb94018aabc4878006148780002'
-                  '4878000f2f004eb94002c3184fef00104eb94018aabc4878'
-                  '006148780002487800102f004eb94002c3184fef00104ef9'
-                  '467900a4')
+# uileds, DS0059 root-cause fix (2026-12-19): the 76 B LED wrapper and the
+# LedHandler slot retarget are GONE -- the deep claim path was the
+# exception's root cause. The mod is now two immediate-only patches to
+# FUN_400FA408's shared-tail dark-writes: the [UP]/[DOWN] arrow LEDs
+# (ids 15/16) flip from stock's per-frame off-white (pea 0x71 / pea 0x1)
+# to lit magenta (pea 0x61 / pea 0x2); the id immediates and the SET_LED
+# call layout are untouched -- zero added stack depth, the handler path
+# V1.0-identical plus the immediates. UNGATED by owner decision: the
+# dark-write runs in the pattern view AND bank selection, so the arrows
+# light magenta in both. The 16 B guards are the stock windows around each
+# site (both pea immediates + the id pea + the SET_LED call start), so
+# drift in the id or the call layout is caught even though the edit itself
+# is 8 bytes (two pea immediates).
+UILEDS_DARK_STOCK = '4878007148780001'     # pea #0x71 (white); pea #0x1 (off)
+UILEDS_DARK_NEW = '4878006148780002'       # pea #0x61 (magenta); pea #0x2 (lit)
+UILEDS_GUARD_ID15 = '48780071487800014878000f2f004e93'
+UILEDS_GUARD_ID16 = '4878007148780001487800102f004e93'
 
 
 class UiledsSpec(unittest.TestCase):
-    def test_uileds_wrapper_shape(self):
-        data = bytes.fromhex(UILEDS_WRAPPER)
-        self.assertEqual(len(data), 76)
-        self.assertEqual(len(data) % 4, 0)
-
     def test_uileds_spec_content(self):
         spec = v11.load('uileds')
         self.assertEqual(len(spec['edits']), 2)
-        edit_pad, edit_slot = spec['edits']
-        self.assertEqual(edit_pad['va'], 0x40338730)
-        self.assertEqual(edit_pad['stock'], '00' * 76)
-        self.assertEqual(edit_pad['new'], UILEDS_WRAPPER)
-        self.assertEqual(edit_slot['va'], 0x4020097C)
-        self.assertEqual(edit_slot['stock'], '467900a4')
-        self.assertEqual(edit_slot['new'], '47a5e194')
-        self.assertEqual(len(bytes.fromhex(edit_slot['stock'])),
-                         len(bytes.fromhex(edit_slot['new'])))
+        edits = {e['va']: e for e in spec['edits']}
+        # The two shared-tail dark-write sites: [UP] id 15 @0x400FA630,
+        # [DOWN] id 16 @0x400FA646 -- the same 8-byte immediate flip at both.
+        for site in (0x400FA630, 0x400FA646):
+            edit = edits[site]
+            self.assertEqual(edit['stock'], UILEDS_DARK_STOCK)
+            self.assertEqual(edit['new'], UILEDS_DARK_NEW)
+            self.assertEqual(len(bytes.fromhex(edit['stock'])), 8)
+            self.assertEqual(len(bytes.fromhex(edit['new'])), 8)
         guards = {g['va']: g['bytes'] for g in spec['guards']}
-        self.assertEqual(guards[0x40338730], '00' * 334)
-        self.assertEqual(guards[0x4020097C], '467900a4')
+        self.assertEqual(guards[0x400FA630], UILEDS_GUARD_ID15)
+        self.assertEqual(guards[0x400FA646], UILEDS_GUARD_ID16)
+        # The wrapper/retarget era is gone: nothing targets the group-stub
+        # padding or the LedHandler vtable slot any more.
+        self.assertNotIn(0x40338730, edits)
+        self.assertNotIn(0x4020097C, edits)
 
     def test_uileds_pin_matches_file(self):
         pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']

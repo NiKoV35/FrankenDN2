@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """V1.1 LED peek -- the uileds contract, observed at the LED cache.
 
-The uileds wrapper claims [UP]/[DOWN] (LED ids 15/16 -> panel channels
-14/15) magenta 0x61 while the PTN pattern view is up, and lets stock's
-per-frame dark-writes (0x01) stand everywhere else -- including bank
-selection and outside the view. The gate is view+137 ("shows patterns"),
-switch-INDEPENDENT by owner choice (b): with the directjump section switch
-off, the arrows still light inside the pattern view.
+The uileds patch (DS0059 root-cause fix, 2026-12-19) flips the two stock
+per-frame dark-writes of [UP]/[DOWN] (LED ids 15/16 -> panel channels
+14/15) from off-white to lit magenta 0x61 -- immediate-only, zero added
+stack depth, the handler path otherwise V1.0-identical. The patch is
+UNGATED by owner decision: the dark-write runs wherever the LED handler
+reaches its shared tail -- the PTN pattern view AND bank selection -- so
+the arrows light magenta in both; outside the view (baseline/closed) the
+handler never reaches the tail and the arrows stay dark.
 
 The peek reads the LED cache (0x466B7420, one byte per channel: the last
 colour sent) after each navigation step, mirroring emu_directjump.py's leds
@@ -132,19 +134,20 @@ def main() -> int:
         print('led_peek: navigation diverged from the pinned V1.0 case -- '
               'LED verdicts below are not meaningful until it does', file=sys.stderr)
 
-    # The arrows: build claims 0x61 inside the pattern view (contexts 1-3 of
-    # the tail: pattern view, after UP, reopen+DOWN); stock never does.
+    # The arrows: build's flipped dark-writes light 0x61 wherever the
+    # handler reaches them -- pattern view, after UP, reopen+DOWN, AND bank
+    # selection (ungated, owner decision 2026-12-19); stock never does.
     arrows_build = {n: (p_['ch14'], p_['ch15']) for n, p_ in build}
     arrows_stock = {n: (p_['ch14'], p_['ch15']) for n, p_ in stkl}
-    for name in ('baseline', 'closed', 'bank selection'):
-        check(results, f'build arrows dark outside/in bank view: {name}',
+    for name in ('baseline', 'closed'):
+        check(results, f'build arrows dark outside the view: {name}',
               arrows_build[name] == (OFF, OFF), f'got {arrows_build[name]}')
         check(results, f'stock arrows dark: {name}',
               arrows_stock[name] == (OFF, OFF), f'got {arrows_stock[name]}')
-    for name in ('pattern view', 'after UP', 'reopen+DOWN'):
-        check(results, f'build arrows magenta in pattern view: {name}',
+    for name in ('pattern view', 'after UP', 'reopen+DOWN', 'bank selection'):
+        check(results, f'build arrows magenta (pattern view / bank selection): {name}',
               arrows_build[name] == (MAGENTA, MAGENTA), f'got {arrows_build[name]}')
-        check(results, f'stock arrows dark in pattern view: {name}',
+        check(results, f'stock arrows dark: {name}',
               arrows_stock[name] == (OFF, OFF), f'got {arrows_stock[name]}')
 
     bad = [n for n, ok, _ in results if not ok]
@@ -153,7 +156,7 @@ def main() -> int:
     if bad:
         print(f'led_peek: FAIL ({len(bad)} of {len(results)} checks)')
         return 1
-    print('led_peek: PASS (arrows 0x61 in the pattern view only; ch3 navigation matches V1.0)')
+    print('led_peek: PASS (arrows 0x61 in the pattern view and bank selection; ch3 navigation matches V1.0)')
     return 0
 
 

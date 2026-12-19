@@ -14,8 +14,9 @@ section composes a frame: cached control row ``frames: 1``).
 
 Coverage note: ``entries=[]`` on purpose. The three V1.1 mod stubs do not run
 on a plain boot -- groupsep/icon stubs run when the browse list is built and
-drawn, the uileds wrapper when the PTN view's LED pass runs. Claiming them as
-coverage entries here would record zeros that mean "not driven", not "broken".
+drawn, the uileds dark-write flips when the PTN view's LED pass runs. Claiming
+them as coverage entries here would record zeros that mean "not driven", not
+"broken".
 Task 10 drives them for real (led_peek.py, icon_frame.py).
 
 Stock control: measured once, cached at --control-cache (default beside the

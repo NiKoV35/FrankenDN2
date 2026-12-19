@@ -7,8 +7,8 @@
       "source": "hand-assembled 3-group group_fn stub from spike A \u00a73; objdump -D round-trip verified against the plan's listing (Task 2)"
     },
     "uileds.json": {
-      "sha256": "a794b7e8758bf9017841925119ce493e514864c26b5828719c554fb05a8bad27",
-      "source": "hand-encoded from proven ptn_leds encodings (directjump blob @0xA4, spike C \u00a74.1/\u00a71.7) + plan listing; getter re-called per claim (SET_LED d0=status); objdump -D round-trip verified (Task 3)"
+      "sha256": "9c518b030f9bf69035cc60ddd8e0c4009a7f5e86f3d3c6194839b357eaf9059d",
+      "source": "DS0059 root-cause fix 2026-12-19: the 76 B LED wrapper (va 0x40338730) and the LedHandler slot retarget (va 0x4020097C) are REMOVED -- the deep claim path was the exception's root cause. Replaced by immediate-only patches to the two FUN_400FA408 shared-tail dark-writes (id 15/16 at 0x400FA630/0x400FA646): pea 0x71/0x1 -> pea 0x61/0x2 (off white -> lit magenta), id immediates and SET_LED layout untouched, zero added stack depth, handler path V1.0-identical plus immediates. UNGATED by owner decision 2026-12-19 (bank-selection magenta accepted, decision-(b) deviation). Guard/edit bytes verified against the pinned digikit section at file off 0xFA230/0xFA246 (VA-0x40000400)"
     },
     "dt2icons.json": {
       "sha256": "4146d7200b658b8ba5e86a693a7cbe3806d148f7b6008c9b1c134b913d2bf8ec",
