@@ -36,7 +36,10 @@ def _spec_path(mod_id):
 
 class V11Specs(unittest.TestCase):
     def test_specs_v11_ids(self):
-        self.assertEqual(v11.SPECS_V11, ('groupsep', 'uileds', 'dt2icons'))
+        # V1.1b mod set: dt2icons dropped by owner ("I don't need it"),
+        # sampfix (busy-clear Fix A) added. dt2icons.json + its SOURCE.json
+        # pin stay in the tree as pinned history; it is no longer selected.
+        self.assertEqual(v11.SPECS_V11, ('groupsep', 'uileds', 'sampfix'))
 
     def test_load_rejects_unknown_mod_id(self):
         with self.assertRaises(ValueError):
@@ -163,6 +166,56 @@ class GroupsepSpec(unittest.TestCase):
                          hashlib.sha256(data).hexdigest())
 
 
+# sampfix (Fix A, owner-approved 2026-12-19): the defer family (defer-A/B/C
+# at 0x40064F90/0x40065022/0x400650BE) sets the owner busy byte
+# ($6c(ctx)+$268) via set_busy but never resets it -- the only two busy-clear
+# sites are gated and do not fire on a fresh-boot sample load -- so busy stays
+# stuck and the SYN-page SAMP turn only walks the list cursor instead of
+# opening the context layer (a page round-trip heals it by reconstructing the
+# owner with +$268 zeroed). The fix is a busy-clear trampoline in the CAVE
+# spare (the 56 B of zeros after the fixed 80 B entry wrapper at 0x4028DA70)
+# plus three 6 B jsr repoints at the defer tails, so each defer clears busy
+# FIRST (so the notify clear-slots tail-jumps into sees it clear) then runs
+# the original clear-slots. Trampoline hand-assembled with the pinned
+# m68k-linux-gnu-as and objdump -D round-trip verified instruction-for-
+# instruction; it leaves the stack exactly as the original clear-slots call
+# left it, so each defer epilogue is byte-for-byte unchanged.
+SAMPFIX_TRAMP_VA = 0x4028DAC0            # CAVE + 80 (0x4028DA70 + 0x50)
+SAMPFIX_TRAMP = ('206f0004' '42280268' '4ef940055ca6')
+SAMPFIX_DEFER_TAILS = (0x4006500C, 0x400650A8, 0x40065160)
+SAMPFIX_TAIL_STOCK = '4eb940055ca6'      # jsr clear-slots (0x40055CA6)
+SAMPFIX_TAIL_NEW = '4eb94028dac0'        # jsr sampfix_tramp
+
+
+class SampfixSpec(unittest.TestCase):
+    def test_sampfix_spec_content(self):
+        spec = v11.load('sampfix')
+        self.assertEqual(len(spec['edits']), 4)
+        edits = {e['va']: e for e in spec['edits']}
+        # The trampoline: 14 B in the CAVE spare; stock is zero there.
+        tramp = edits[SAMPFIX_TRAMP_VA]
+        self.assertEqual(tramp['stock'], '00' * 14)
+        self.assertEqual(tramp['new'], SAMPFIX_TRAMP)
+        self.assertEqual(len(bytes.fromhex(SAMPFIX_TRAMP)), 14)
+        # The three defer-tail repoints (defer-A/B/C).
+        for va in SAMPFIX_DEFER_TAILS:
+            edit = edits[va]
+            self.assertEqual(edit['stock'], SAMPFIX_TAIL_STOCK)
+            self.assertEqual(edit['new'], SAMPFIX_TAIL_NEW)
+            self.assertEqual(len(bytes.fromhex(edit['stock'])), 6)
+            self.assertEqual(len(bytes.fromhex(edit['new'])), 6)
+        guards = {g['va']: g['bytes'] for g in spec['guards']}
+        self.assertEqual(guards[SAMPFIX_TRAMP_VA], '00' * 14)
+        for va in SAMPFIX_DEFER_TAILS:
+            self.assertEqual(guards[va], SAMPFIX_TAIL_STOCK)
+
+    def test_sampfix_pin_matches_file(self):
+        pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
+        data = (v11.SPECS_V11_DIR/'sampfix.json').read_bytes()
+        self.assertEqual(pins['sampfix.json']['sha256'],
+                         hashlib.sha256(data).hexdigest())
+
+
 # Final bytes of the dt2icons icon stub (80 B region: 78 B code + 2 B nop
 # pad, T table 4-aligned after). Hand-encoded per the Task-2 ruling: 8-bit
 # branches only, objdump -D round-trip verified instruction-for-instruction
@@ -225,7 +278,12 @@ class Dt2iconsSpec(unittest.TestCase):
         self.assertEqual(len(data) % 4, 0)
 
     def test_dt2icons_spec_content(self):
-        spec = v11.load('dt2icons')
+        # dt2icons is no longer in SPECS_V11 (dropped for V1.1b, owner
+        # 2026-12-19); the spec + its SOURCE.json pin stay in the tree as
+        # pinned history and verify_pins() still enforces the pin. Read the
+        # file directly so the history content check survives without
+        # re-selecting the mod.
+        spec = json.loads(_spec_path('dt2icons').read_text())
         # Hook edit: 6 B jsr over the stock bound-check trio.
         self.assertEqual(len(spec['edits']), 1)
         edit = spec['edits'][0]

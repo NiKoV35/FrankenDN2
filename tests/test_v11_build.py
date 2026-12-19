@@ -75,13 +75,11 @@ class Guards(unittest.TestCase):
             self.su.build(args)
         self.assertIn('gate configuration', str(ctx.exception))
 
-    def test_missing_donor_refused_with_recipe_pointer(self):
-        args = FakeArgs(self.tmp, donor=self.tmp / 'missing.bin')
-        with self.assertRaises(ValueError) as ctx:
-            self.su.build(args)
-        message = str(ctx.exception)
-        self.assertIn('v1.1-hardware-protocol', message)   # the Task 12 recipe pointer
-        self.assertIn('missing.bin', message)              # and where it looked
+    # NOTE: the wrapper no longer refuses a missing donor. Donor necessity
+    # is derived from the selected spec set and owned by the stage (it
+    # requires --donor only when a selected mod carries an assets block;
+    # the V1.1b set carries none). The wrapper passes --donor only when the
+    # file is present -- covered by the stage-level tests, not here.
 
     def test_missing_container_tool_refused(self):
         bad = self.tmp / 'bad-paths.json'
@@ -107,8 +105,9 @@ class Guards(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_build_py_dispatches_v11(self):
         """build.py's V1.1 spot loads port/mods/build_v11.py and calls its
-        build(args) -- proved by a missing donor surfacing as build_v11's
-        own refusal (the dispatch happens before any build work)."""
+        build(args) -- proved by the sample-bank refusal surfacing as
+        build_v11's own first guard (the dispatch happens before any build
+        work; this error can only come from build_v11.build)."""
         saved = list(sys.path)
         try:
             if str(ROOT) not in sys.path:      # build.py imports tools.check_inputs
@@ -118,10 +117,10 @@ class Wiring(unittest.TestCase):
             sys.path[:] = saved
         import tempfile
         with tempfile.TemporaryDirectory(prefix='test-v11-dispatch-') as tmp:
-            args = FakeArgs(Path(tmp), donor=Path(tmp) / 'missing.bin')
+            args = FakeArgs(Path(tmp), sample_bank=Path(tmp) / 'bank')
             with self.assertRaises(ValueError) as ctx:
                 build.build(args)
-        self.assertIn('v1.1-hardware-protocol', str(ctx.exception))
+        self.assertIn('gate configuration', str(ctx.exception))
 
     def test_v11_is_an_accepted_choice(self):
         """argparse accepts --target V1.1 (it then fails on the missing

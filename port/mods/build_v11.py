@@ -6,13 +6,16 @@ inputs only, no sample bank) into the V1.1 mod-layer stage
 (``port/mods/build_dn2_v1_mods.py --v1.1 --donor <donor>``: the five vendored
 V1.0 mods plus the three UI mods), packages section 3 (the staged V1.1 MAIN)
 + section 7 (R028's DSP) with the container tool, verifies every output
-against ``releases/v1.1.json``, and copies the syx to ``--out``.
+against ``releases/v1.1b.json``, and copies the syx to ``--out``.
 
-The dt2icons stage injects donor pixel planes from the hash-pinned DT2
-extraction (``DEFAULT_DONOR``). That file is scratch-only Elektron data and
-never enters the repository; a missing donor is a refusal pointing at the
-extraction recipe, never a fallback -- the stage re-verifies the donor's
-sha256 pin refuse-on-mismatch.
+The donor pixel planes (dt2icons era) are injected by the stage from the
+hash-pinned DT2 extraction (``DEFAULT_DONOR``). That file is scratch-only
+Elektron data and never enters the repository. Donor necessity is derived
+from the selected spec set: the stage requires ``--donor`` only when a
+selected UI mod carries an ``assets`` block (dt2icons was the only one and
+is dropped for V1.1b), so the current V1.1 builds donor-free and this
+wrapper passes ``--donor`` only when the file is present -- never a silent
+fallback, and the stage re-verifies the donor's sha256 pin refuse-on-mismatch.
 
 Every guard stays where it is: the R028 build verifies its own outputs
 against ``releases/r028.json``, the stage verifies its parent, every spec pin
@@ -37,8 +40,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: The scratch-only DT2 donor extraction the dt2icons planes are injected
-#: from; its sha256 is pinned by the spec set and re-verified by the stage.
+#: The scratch-only DT2 donor extraction the donor-plane injection (dt2icons
+#: era) runs from; its sha256 is pinned by the spec set and re-verified by the
+#: stage. Passed to the stage only when present -- the current V1.1 spec set
+#: (sampfix) carries no assets block, so it is not required.
 #: Extraction recipe: docs/releases/v1.1-hardware-protocol.md.
 DEFAULT_DONOR = Path('/Users/nikov/IA/build/v1.1-spike/donor-dt2/section_3_MAIN_OS.bin')
 
@@ -56,14 +61,14 @@ def build(args):
         raise ValueError('--target V1.1 uses the gate configuration: '
                          'official inputs only, no --sample-bank')
 
-    # The donor must be present before anything else runs (the stage, not
-    # this wrapper, owns the hash pin).
+    # The donor extraction is needed only by specs carrying an `assets`
+    # block (the V1.1 donor-plane injection); the stage owns that requirement
+    # and the hash pin, and derives it from the selected spec set. This
+    # wrapper passes --donor only when the file is present, so a donor-free
+    # V1.1 (no assets-bearing mod selected -- the V1.1b set) builds without
+    # it; a donor-bearing mod with the file absent is the stage's refusal,
+    # never a silent fallback.
     donor = Path(getattr(args, 'donor', None) or DEFAULT_DONOR)
-    if not donor.is_file():
-        raise ValueError(f'V1.1 donor DT2 section missing at {donor} -- '
-                         'extract it per docs/releases/v1.1-hardware-protocol.md '
-                         '(the donor extraction recipe); the bytes are '
-                         'hash-pinned by the spec set and never committed')
 
     # Cheap guards first, input verification last: nothing expensive runs
     # until every refusal below has passed (same fail-fast ordering as the
@@ -122,13 +127,16 @@ def build(args):
             raise ValueError(f'R028 build did not produce {required}')
 
     # (3) The mod-layer stage: --v1.1 applies the V1.1 spec set (the five
-    # vendored mods plus groupsep/uileds/dt2icons) over the R028 parent,
-    # with the donor extraction for the dt2icons planes. The stage verifies
-    # the parent receipt, the stock bytes, every spec pin and the donor pin
-    # refuse-on-mismatch.
+    # vendored mods plus the specs_v11 UI mods) over the R028 parent. The
+    # donor extraction is passed only when present; the stage requires it
+    # only when a selected mod carries an assets block. The stage verifies
+    # the parent receipt, the stock bytes, every spec pin and (when used)
+    # the donor pin refuse-on-mismatch.
     stage = [str(ROOT/'port/mods/build_dn2_v1_mods.py'),
              '--parent', str(parent), '--out', str(work/'v1'),
-             '--v1.1', '--donor', str(donor)]
+             '--v1.1']
+    if donor.is_file():
+        stage += ['--donor', str(donor)]
     # NB: no --mods spot exists on the build.py CLI (two-spot delegation
     # constraint), so this passthrough is unreachable from it today; the
     # getattr below future-proofs it for a future caller -- keep it.
@@ -149,7 +157,7 @@ def build(args):
                        stdout=log, stderr=subprocess.STDOUT, check=True)
 
     # (5) Verify every output against the committed manifest.
-    expected = json.loads((ROOT/'releases'/'v1.1.json').read_text())['outputs']
+    expected = json.loads((ROOT/'releases'/'v1.1b.json').read_text())['outputs']
     for path, key in ((work/'v1/main-os.bin', 'main_sha256'),
                       (work/'v1/expanded/main-os.bin', 'expanded_main_sha256'),
                       (work/'v1/runtime.bin', 'runtime_sha256'),

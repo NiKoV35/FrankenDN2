@@ -28,6 +28,11 @@ def _load_module(name, path):
 
 copier = _load_module('v1_copier', ROOT/'port/mods/copier.py')
 v11_scan = _load_module('v11_scan', ROOT/'port/mods/scan.py')
+# The selected spec sets, so the placement-vector test models what the stage
+# actually places (not a directory glob that would still see dt2icons.json,
+# kept on disk as pinned history but no longer selected for V1.1b).
+v1_specs = _load_module('v1_specs_copier', ROOT/'port/mods/specs.py')
+v11_specs = _load_module('v11_specs_copier', ROOT/'port/mods/specs_v11.py')
 
 GRAFT = 0x4030B980
 # Spike §4 placement: the copier is appended at the new image end, the chunks
@@ -256,10 +261,12 @@ class V1CopierFill(unittest.TestCase):
 
 
 class V11CopierCoverage(unittest.TestCase):
-    """generate() with the V1.1 five-extent load (Task 5): the dt2icons
-    5th extent keeps the copier inside its 128 B reservation — 64 B code
-    block (pad4'd) + 5*12 B table = 124 B — and encodes N == 5. The
-    6-extent refusal side of the boundary: test_rejects_budget_overflow."""
+    """generate() at the five-extent budget boundary: the 5th extent keeps
+    the copier inside its 128 B reservation — 64 B code block (pad4'd) +
+    5*12 B table = 124 B — and encodes N == 5. Introduced for V1.1a's
+    dt2icons 5-extent load; V1.1b places four extents (dt2icons dropped),
+    but the generator's budget tops out at five, so the boundary stays
+    pinned here. The 6-extent refusal side: test_rejects_budget_overflow."""
 
     def test_five_extents_fit_exactly_124_and_encode_n_five(self):
         blob = copier.generate(FIVE)
@@ -293,7 +300,7 @@ class V11CopierCoverage(unittest.TestCase):
 
 class V11PlacementVectorRealParent(unittest.TestCase):
     """scan.plan() with the full V1.1 need set against the real R028 parent
-    (Task 5): the copier reservation first, then the five chunks placed
+    (Task 5): the copier reservation first, then the chunks placed
     contiguously in dst-VA-ascending order (the stage's delivery order).
     MUST run (parent present) — a silent skip is a defect."""
 
@@ -308,29 +315,33 @@ class V11PlacementVectorRealParent(unittest.TestCase):
 
     @staticmethod
     def _v11_chunks():
-        """(mod_id, dst_va, blob_len) per chunked spec across both spec
-        sets — chunkedness is the presence of a `code` block (ledger
-        ruling A1); the pure-edit specs (sendloop, groupsep, uileds) drop
-        out. Sizes come from the specs themselves, never hardcoded."""
+        """(mod_id, dst_va, blob_len) per chunked spec across the SELECTED
+        V1.1 spec sets — chunkedness is the presence of a `code` block
+        (ledger ruling A1); the pure-edit specs (sendloop, groupsep,
+        uileds, sampfix) drop out. Sizes come from the specs themselves,
+        never hardcoded. Iterates the selected mod set (not a directory
+        glob), so a dropped spec -- dt2icons.json stays on disk as pinned
+        history but is no longer selected -- is correctly excluded."""
         chunks = []
-        for directory in (ROOT/'port/mods/specs', ROOT/'port/mods/specs_v11'):
-            for path in sorted(directory.glob('*.json')):
-                if path.name == 'SOURCE.json':
-                    continue
-                code = json.loads(path.read_text()).get('code')
-                if code is None:
-                    continue
-                va = code['va']
-                chunks.append((path.stem,
-                               int(va, 0) if isinstance(va, str) else int(va),
-                               len(bytes.fromhex(code['blob']))))
+        selected = list(v1_specs.SPECS) + list(v11_specs.SPECS_V11)
+        for mod_id in selected:
+            spec = (v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
+                    else v1_specs.load(mod_id))
+            code = spec.get('code')
+            if code is None:
+                continue
+            va = code['va']
+            chunks.append((mod_id,
+                           int(va, 0) if isinstance(va, str) else int(va),
+                           len(bytes.fromhex(code['blob']))))
         return chunks
 
     def test_v11_need_set_places_copier_then_chunks_contiguously(self):
         chunks = self._v11_chunks()
-        # The V1.1 chunk set: the four vendored V1.0 chunks + dt2icons.
+        # The V1.1b chunk set: the four vendored V1.0 chunks. dt2icons is
+        # dropped (no assets/chunk); sampfix is edit-only (no `code`).
         self.assertEqual({mod for mod, _, _ in chunks},
-                         {'directjump', 'dt2icons', 'lfolength', 'midiarp',
+                         {'directjump', 'lfolength', 'midiarp',
                           'reloadconfirm'})
         # Stage convention (build_dn2_v1_mods.py): chunks sorted by dst VA
         # ascending, copier reservation first.

@@ -3,11 +3,13 @@
 Synthetic class (always runs): argument-refusal paths of
 ``build(v11=True, ...)`` and the hash-pin / zero-slot discipline of
 ``v11_assets.inject`` against throwaway donor files and dt2icons-shaped
-spec dicts. Real-parent class (skipIf; parent + donor both present on this
-machine — a silent skip is a defect): one shared full V1.1 build serves
-the contract tests — identity/mod order, chunk map + placement + plane
-injection in the final image, stamp uniqueness, every spec edit landed,
-determinism, and the flipped-guard refusal path.
+spec dicts (the injection module stays for any future assets-bearing mod;
+the V1.1b set itself is donor-free). Real-parent class (skipIf; R028
+parent present on this machine — a silent skip is a defect): one shared
+full V1.1 build serves the contract tests — identity/mod order, chunk map
++ placement in the final image, stamp uniqueness, every spec edit landed,
+determinism, and the flipped-guard refusal path. The V1.1b build is
+donor-free (no selected mod carries an ``assets`` block).
 """
 
 import hashlib
@@ -36,20 +38,23 @@ v11_assets = _load_module('v11_assets', ROOT/'port/mods/v11_assets.py')
 v1_specs = _load_module('v1_specs_v11stage', ROOT/'port/mods/specs.py')
 v11_specs = _load_module('v11_specs_v11stage', ROOT/'port/mods/specs_v11.py')
 
-# Real R028 parent + the scratch-only DT2 donor extraction (env-overridable,
-# house style of tests/test_v1_stage.py / tests/test_v1_scan.py).
+# Real R028 parent (env-overridable, house style of
+# tests/test_v1_stage.py / tests/test_v1_scan.py). The V1.1b build is
+# donor-free -- no selected mod carries an `assets` block -- so the
+# real-parent contract build runs without a donor; the donor-injection
+# unit discipline below uses throwaway synthetic donors instead.
 PARENT = Path(os.environ.get('DN2_R028_DIR', '/Users/nikov/IA/build/r028-p2'))
-DONOR = Path(os.environ.get(
-    'DN2_DONOR',
-    '/Users/nikov/IA/build/v1.1-spike/donor-dt2/section_3_MAIN_OS.bin'))
 
 BASE = stage.BASE
 STAMP_OFF = stage.v1_image.STAMP_VA - BASE
 JMP_OFF = stage.v1_image.BOOTSTRAP_JMP_VA - BASE
 
-# Build order: the five dnfw mods, then the three UI mods (Task 6).
+# Build order: the five dnfw mods, then the UI mods. V1.1b set: dt2icons
+# dropped by owner, sampfix (busy-clear Fix A) added. sampfix is edit-only
+# (no `code` block), so it adds no chunk -- the chunk map is the four
+# vendored chunks, as in V1.0.
 MOD_IDS = ['sendloop', 'directjump', 'midiarp', 'reloadconfirm', 'lfolength',
-           'groupsep', 'uileds', 'dt2icons']
+           'groupsep', 'uileds', 'sampfix']
 
 # dt2icons-shaped synthetic geometry (mirrors the real spec's layout):
 # 8 plane slots of 44 B at blob offset 0xD8; donor slices spaced 64 B apart
@@ -109,8 +114,14 @@ class V11BuildArgumentsSynthetic(unittest.TestCase):
         self.out = tmp/'out'
         self.donor = tmp/'donor.bin'
 
-    def test_v11_without_donor_refuses(self):
-        with self.assertRaisesRegex(ValueError, 'donor'):
+    def test_v11_without_donor_not_refused_on_donor(self):
+        # V1.1b: the donor is required ONLY when a selected mod carries an
+        # `assets` block; the current set (sampfix) carries none, so v11
+        # without a donor is NOT refused on donor grounds. With no parent
+        # here, the build proceeds past the donor check and fails on the
+        # absent parent instead -- a donor refusal would surface as a
+        # ValueError mentioning 'donor' before that.
+        with self.assertRaises(FileNotFoundError):
             stage.build(self.parent, self.out, v11=True)
 
     def test_v11_with_mods_refuses(self):
@@ -196,25 +207,26 @@ class V11AssetsInjectSynthetic(unittest.TestCase):
 
 
 class V11StageRealParent(unittest.TestCase):
-    """Task 7 — full V1.1 build contracts against the real R028 parent and
-    the real (scratch-only) donor extraction. MUST run where both exist — a
-    silent skip is a defect. One shared build serves the contract tests;
-    determinism and the refusal path get their own builds."""
+    """Task 7 — full V1.1 build contracts against the real R028 parent.
+    MUST run where the parent exists — a silent skip is a defect. The
+    V1.1b build is donor-free (no selected mod carries an ``assets``
+    block), so no donor is passed. One shared build serves the contract
+    tests; determinism and the refusal path get their own builds."""
 
     @classmethod
     def setUpClass(cls):
         missing = [p for p in (PARENT/'main-os.bin', PARENT/'build-receipt.json',
                                PARENT/'ram_map.txt', PARENT/'fn_new_map.txt',
-                               PARENT/'expanded/main-os.bin', DONOR)
+                               PARENT/'expanded/main-os.bin')
                    if not p.is_file()]
         if missing:
             raise unittest.SkipTest(
-                'R028 parent / DT2 donor absent: '
+                'R028 parent absent: '
                 f'{", ".join(str(p) for p in missing)}')
         cls.directory = Path(tempfile.mkdtemp(prefix='dn2-v11-stage-'))
         cls.addClassCleanup(shutil.rmtree, cls.directory, True)
         cls.out = cls.directory/'build'
-        cls.doc = stage.build(PARENT, cls.out, v11=True, donor=DONOR)
+        cls.doc = stage.build(PARENT, cls.out, v11=True)
         cls.staged = (cls.out/'main-os.bin').read_bytes()
         cls.intended = (cls.out/'expanded/main-os.bin').read_bytes()
 
@@ -234,49 +246,37 @@ class V11StageRealParent(unittest.TestCase):
             spec = self._spec(entry['id'])
             self.assertEqual(entry['edits'], spec['edits'])
             self.assertEqual(entry['guards'], spec['guards'])
-        # The v11_assets receipt block: donor identity + the 8 plane pins,
-        # matching the dt2icons spec.
-        assets = doc['v11_assets']
-        spec = self._spec('dt2icons')
-        self.assertEqual(assets['donor_sha256'],
-                         hashlib.sha256(DONOR.read_bytes()).hexdigest())
-        self.assertEqual(assets['donor_sha256'], spec['assets']['donor_sha256'])
-        self.assertEqual(assets['donor_bytes'], DONOR.stat().st_size)
-        self.assertEqual([p['name'] for p in assets['planes']],
-                         [p['name'] for p in spec['assets']['planes']])
-        self.assertEqual([p['sha256'] for p in assets['planes']],
-                         [p['sha256'] for p in spec['assets']['planes']])
+        # V1.1b is donor-free: no selected mod carries an `assets` block,
+        # so the receipt has no `v11_assets` block (the donor asset set is
+        # recorded only when one exists).
+        self.assertNotIn('v11_assets', doc)
 
-    def test_chunk_map_placement_and_plane_injection(self):
+    def test_chunk_map_placement(self):
         doc = self.doc
         chunk_map = doc['chunk_map']
-        self.assertEqual(len(chunk_map), 5)
-        # Delivery order: dst-VA ascending, dt2icons second (Task 5's
-        # placement vector, independently computed there via scan.plan).
+        # V1.1b: dt2icons dropped -> the four vendored chunks only (the
+        # V1.0 chunk set), dst-VA ascending.
+        self.assertEqual(len(chunk_map), 4)
         self.assertEqual([e['id'] for e in chunk_map],
-                         ['directjump', 'dt2icons', 'lfolength', 'midiarp',
+                         ['directjump', 'lfolength', 'midiarp',
                           'reloadconfirm'])
         self.assertEqual(doc['placement']['chunks'],
-                         {'directjump': '0x403aa440', 'dt2icons': '0x403aa8ec',
-                          'lfolength': '0x403aab24', 'midiarp': '0x403aac28',
-                          'reloadconfirm': '0x403aae78'})
+                         {'directjump': '0x403aa440',
+                          'lfolength': '0x403aa8ec',
+                          'midiarp': '0x403aa9f0',
+                          'reloadconfirm': '0x403aac40'})
         parent_image_end = BASE + (PARENT/'expanded/main-os.bin').stat().st_size
         self.assertEqual(int(doc['placement']['copier'], 16), parent_image_end)
         copier_va = int(doc['copier']['va'], 16)
         self.assertEqual(copier_va, parent_image_end)
 
-        dt2 = next(e for e in chunk_map if e['id'] == 'dt2icons')
-        self.assertEqual(dt2['src_va'], '0x403aa8ec')
-
-        # Every chunk lands in the expanded image at its planned src VA:
-        # the four vendored blobs verbatim; dt2icons as the INJECTED blob
-        # (re-injected here from the pinned spec — the build's injection
-        # must equal the module's).
+        # Every chunk lands in the expanded image at its planned src VA,
+        # verbatim -- V1.1b carries no assets block, so there is no donor
+        # injection to re-check here (the injection discipline lives in
+        # V11AssetsInjectSynthetic against synthetic donors).
         for entry in chunk_map:
             spec = self._spec(entry['id'])
             blob = bytes.fromhex(spec['code']['blob'])
-            if entry['id'] == 'dt2icons':
-                blob = v11_assets.inject(blob, spec, DONOR)
             off = int(entry['src_va'], 16) - BASE
             self.assertEqual(self.intended[off:off + len(blob)], blob,
                              f"{entry['id']} blob not verbatim at its src VA")
@@ -287,7 +287,7 @@ class V11StageRealParent(unittest.TestCase):
             code_va = int(code_va, 0) if isinstance(code_va, str) else code_va
             self.assertEqual(int(entry['dst_va'], 16), code_va)
 
-        # Copier: the five-extent 124-B copier over the plan extents.
+        # Copier: the four-extent copier over the plan extents.
         triples = sorted((int(e['src_va'], 16), int(e['dst_va'], 16),
                           e['bytes']) for e in chunk_map)
         expected_copier = stage.v1_copier.generate(triples)
@@ -301,16 +301,6 @@ class V11StageRealParent(unittest.TestCase):
         # Bootstrap jmp retargeted to the copier (ruling B2).
         self.assertEqual(self.intended[JMP_OFF:JMP_OFF + 6],
                          b'\x4e\xf9' + struct.pack('>I', copier_va))
-
-        # Plane region in the src region sha-matches the asset pins
-        # (Review Focus 3 — the drift gate for donor injection).
-        src_off = int(dt2['src_va'], 16) - BASE
-        for plane in doc['v11_assets']['planes']:
-            o = src_off + plane['blob_offset']
-            self.assertEqual(hashlib.sha256(
-                self.intended[o:o + v11_assets.PLANE_BYTES]).hexdigest(),
-                plane['sha256'],
-                f"plane {plane['name']!r} drifted in the final image")
 
     def test_stamp_v11_is_unique_in_the_expanded_image(self):
         self.assertEqual(self.intended[STAMP_OFF:STAMP_OFF + 4], b'V1.1')
@@ -328,10 +318,11 @@ class V11StageRealParent(unittest.TestCase):
                                  stage.v1_image.MARKER_OFFSET + 4], b'V1.1')
 
     def test_every_spec_edit_landed_in_the_expanded_image(self):
-        # The 31 edits across the 8 specs all land on distinct VAs: with the
-        # DS0059 root-cause fix (2026-12-19) uileds no longer retargets
+        # Every edit across the 8 V1.1b specs lands on a distinct VA. With
+        # the DS0059 root-cause fix (2026-12-19) uileds no longer retargets
         # directjump's slot word at 0x4020097C -- the old last-writer-wins
-        # collision (Review Focus 4) is gone. Every edit lands.
+        # collision (Review Focus 4) is gone. sampfix (Fix A) adds the
+        # busy-clear trampoline + the three defer-tail repoints.
         writers = {}
         dupes = []
         for mod_id in MOD_IDS:
@@ -347,9 +338,10 @@ class V11StageRealParent(unittest.TestCase):
             self.assertEqual(self.intended[off:off + len(new)], new,
                              f'{mod_id} edit at 0x{va:08x} did not land '
                              '(or a later edit superseded it wrongly)')
-        # The brief's named sites, documented (all inside the loop above):
+        # The named sites, documented (all inside the loop above):
         # groupstub 38 B @0x40338708, uileds dark-write flips @0x400FA630
-        # and @0x400FA646, icon hook 4eb9467a0000 @0x400592b8.
+        # and @0x400FA646, sampfix trampoline @0x4028DAC0 + defer-tail
+        # repoints @0x4006500C/0x400650A8/0x40065160.
         self.assertEqual(self._spec('groupsep')['edits'][0]['va'], 0x40338708)
         self.assertEqual(len(bytes.fromhex(
             self._spec('groupsep')['edits'][0]['new'])), 38)
@@ -360,13 +352,25 @@ class V11StageRealParent(unittest.TestCase):
         for e in uileds:
             self.assertEqual(e['stock'], '4878007148780001')
             self.assertEqual(e['new'], '4878006148780002')
-        self.assertEqual(self._spec('dt2icons')['edits'][0]['va'], 0x400592B8)
-        self.assertEqual(self._spec('dt2icons')['edits'][0]['new'],
-                         '4eb9467a0000')
+        sampfix = {int(e['va'], 0) if isinstance(e['va'], str) else e['va']
+                   for e in self._spec('sampfix')['edits']}
+        self.assertEqual(sampfix, {0x4028DAC0, 0x4006500C, 0x400650A8,
+                                   0x40065160})
+        for e in self._spec('sampfix')['edits']:
+            va = int(e['va'], 0) if isinstance(e['va'], str) else e['va']
+            if va == 0x4028DAC0:
+                self.assertEqual(e['new'], '206f0004422802684ef940055ca6')
+            else:
+                self.assertEqual(e['new'], '4eb94028dac0')
+        # dt2icons dropped: the icon-hook site is STOCK in the image (no
+        # V1.1b spec edits it -- the bound-check trio is untouched).
+        self.assertEqual(self.intended[0x400592B8 - BASE:
+                                       0x400592B8 - BASE + 6],
+                         bytes.fromhex('7204b280657e'))
 
     def test_deterministic_two_v11_builds(self):
         out_b = self.directory/'build-b'
-        doc_b = stage.build(PARENT, out_b, v11=True, donor=DONOR)
+        doc_b = stage.build(PARENT, out_b, v11=True)
         # Determinism signal: main_sha256 + every receipt top-level field
         # (the brief's check — never the receipt file hash), plus the
         # image bytes themselves.
@@ -408,7 +412,7 @@ class V11StageRealParent(unittest.TestCase):
         try:
             out = self.directory/'refused'
             with self.assertRaises(ValueError) as ctx:
-                stage.build(PARENT, out, v11=True, donor=DONOR)
+                stage.build(PARENT, out, v11=True)
             self.assertIn('groupsep', str(ctx.exception))
             self.assertFalse(out.exists())
         finally:

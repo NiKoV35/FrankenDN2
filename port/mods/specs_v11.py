@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 SPECS_V11_DIR = Path(__file__).resolve().parent/'specs_v11'
-SPECS_V11 = ('groupsep', 'uileds', 'dt2icons')
+SPECS_V11 = ('groupsep', 'uileds', 'sampfix')
 
 
 def _pins() -> dict:

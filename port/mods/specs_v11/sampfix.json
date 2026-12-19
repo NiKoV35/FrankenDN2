@@ -1,0 +1,47 @@
+{
+  "os": "Digitone II 1.11 (R028-pinned)",
+  "edits": [
+    {
+      "va": 1076419264,
+      "stock": "0000000000000000000000000000",
+      "new": "206f0004422802684ef940055ca6",
+      "what": "sampfix Fix A busy-clear trampoline at CAVE+80 (0x4028DAC0), in the 56 B zero spare after the fixed 80 B entry wrapper. Entered via the repointed defer-tail jsr with owner pushed: moveal %sp@(4),%a0; clrb %a0@$268 clears the persistent busy byte FIRST (so the notify clear-slots tail-jumps into sees busy=0, matching the page round-trip heal); jmp clear-slots (tail, no frame) runs the original clear-slots with owner as its argument. 14 B, hand-assembled with the pinned m68k-linux-gnu-as and objdump -D round-trip verified instruction-for-instruction; leaves the stack exactly as the original clear-slots call left it, so each defer epilogue is byte-for-byte unchanged."
+    },
+    {
+      "va": 1074155532,
+      "stock": "4eb940055ca6",
+      "new": "4eb94028dac0",
+      "what": "sampfix: defer-A tail (0x4006500C) jsr clear-slots -> jsr sampfix_tramp (0x4028DAC0)"
+    },
+    {
+      "va": 1074155688,
+      "stock": "4eb940055ca6",
+      "new": "4eb94028dac0",
+      "what": "sampfix: defer-B tail (0x400650A8) jsr clear-slots -> jsr sampfix_tramp (0x4028DAC0)"
+    },
+    {
+      "va": 1074155872,
+      "stock": "4eb940055ca6",
+      "new": "4eb94028dac0",
+      "what": "sampfix: defer-C tail (0x40065160) jsr clear-slots -> jsr sampfix_tramp (0x4028DAC0)"
+    }
+  ],
+  "guards": [
+    {
+      "va": 1076419264,
+      "bytes": "0000000000000000000000000000"
+    },
+    {
+      "va": 1074155532,
+      "bytes": "4eb940055ca6"
+    },
+    {
+      "va": 1074155688,
+      "bytes": "4eb940055ca6"
+    },
+    {
+      "va": 1074155872,
+      "bytes": "4eb940055ca6"
+    }
+  ]
+}

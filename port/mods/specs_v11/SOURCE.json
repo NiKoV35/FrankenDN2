@@ -12,7 +12,11 @@
     },
     "dt2icons.json": {
       "sha256": "4146d7200b658b8ba5e86a693a7cbe3806d148f7b6008c9b1c134b913d2bf8ec",
-      "source": "hand-encoded icon stub (8-bit branches, objdump -D round-trip verified at 0x467A0000, Task 4) + deterministic chunk layout (T table / 4 descriptors / 8 zero plane slots); donor plane hashes pinned from the scratch-only DT2 extraction, glyph-verified against spike B Q3; final-review fix wave: done2's second addql replaced by a nop (bare stock epilogue), blob length/offsets unchanged"
+      "source": "hand-encoded icon stub (8-bit branches, objdump -D round-trip verified at 0x467A0000, Task 4) + deterministic chunk layout (T table / 4 descriptors / 8 zero plane slots); donor plane hashes pinned from the scratch-only DT2 extraction, glyph-verified against spike B Q3; final-review fix wave: done2's second addql replaced by a nop (bare stock epilogue), blob length/offsets unchanged. DROPPED from V1.1b (owner decision 2026-12-19: icon defect DEFERRED, not needed); pin kept as history"
+    },
+    "sampfix.json": {
+      "sha256": "66d84d75ebc45a7920a9c05ac0d2ec547c00c701b81e9b03457d6bfe0058126d",
+      "source": "owner-approved Fix A 2026-12-19 (complete the defer lifecycle: busy-clear on job completion). 14 B busy-clear trampoline at CAVE+80 (0x4028DAC0): movel %sp@(4),%a0; clrb %a0@$268; jmp 0x40055ca6 -- hand-assembled with the pinned m68k-linux-gnu-as, objdump -D round-trip verified instruction-for-instruction, stack trace confirms the jmp tail leaves the stack exactly as the original clear-slots call left it. Plus three 6 B defer-tail repoints (0x4006500C/0x400650A8/0x40065160) jsr clear-slots -> jsr trampoline; stock bytes verified against the R028-pinned expanded image"
     }
   }
 }

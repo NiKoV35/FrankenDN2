@@ -41,13 +41,15 @@ reloadconfirm, lfolength) from the R028 stage output as parent, per
 pattern ``0xA5``, stamp ``PRF1``, receipt ``build='V1.0-PROOF'``,
 ``mods_applied=[]``, and the zone recorded as a single fill extent.
 
-``--v1.1`` + ``--donor PATH`` builds V1.1 = the five dnfw mods followed by
-the three ``specs_v11`` UI mods (groupsep, uileds, dt2icons), stamp
-``V1.1``, and injects the hash-pinned donor pixel planes into the dt2icons
-chunk's zero slots (:mod:`v11_assets`); the receipt gains a ``v11_assets``
-block. ``--mods``/``--proof-zone`` are refused under ``--v1.1``, and a
-stray ``--donor`` is refused without it (the bytes would otherwise be
-silently ignored). The ``v11=False`` path is byte-identical to V1.0.
+``--v1.1`` builds V1.1 = the five dnfw mods followed by the ``specs_v11``
+UI mods (groupsep, uileds, sampfix for V1.1b), stamp ``V1.1``. The donor
+extraction (``--donor PATH``) is required only when a selected UI mod
+carries an ``assets`` block (the donor-plane injection, :mod:`v11_assets`;
+dt2icons was the only such mod and is dropped for V1.1b), and the receipt
+gains a ``v11_assets`` block only in that case. ``--mods``/``--proof-zone``
+are refused under ``--v1.1``, and a stray ``--donor`` is refused without it
+(the bytes would otherwise be silently ignored). The ``v11=False`` path is
+byte-identical to V1.0.
 
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
@@ -200,14 +202,15 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
           donor=None) -> dict:
     """Build the V1.0 (or V1.1) image from the R028 parent; write to ``out``.
 
-    ``v11=True`` builds V1.1: the five dnfw mods followed by the three
-    ``specs_v11`` UI mods, stamp ``V1.1``, and the hash-pinned donor pixel
-    planes injected into the dt2icons chunk's zero slots
-    (:mod:`v11_assets`; ``donor`` required). It refuses ``mods`` (no
-    partial V1.1 selection) and ``proof_zone``; conversely a stray
-    ``donor`` is refused without ``v11`` (the bytes would otherwise be
-    silently ignored). The ``v11=False`` path is byte-identical to the
-    V1.0 stage.
+    ``v11=True`` builds V1.1: the five dnfw mods followed by the
+    ``specs_v11`` UI mods, stamp ``V1.1``. The donor extraction is required
+    only when a selected UI mod carries an ``assets`` block (the donor-plane
+    injection, :mod:`v11_assets`) -- dt2icons was the only such mod and is
+    dropped for V1.1b, so the current V1.1 builds donor-free and the receipt
+    has no ``v11_assets`` block. It refuses ``mods`` (no partial V1.1
+    selection) and ``proof_zone``; conversely a stray ``donor`` is refused
+    without ``v11`` (the bytes would otherwise be silently ignored). The
+    ``v11=False`` path is byte-identical to the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
     anything is written to ``out``.
@@ -215,9 +218,6 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     parent, out = Path(parent).resolve(), Path(out).resolve()
     _check_out(out, parent)
     if v11:
-        if donor is None:
-            raise ValueError('--v1.1 requires --donor PATH (the hash-pinned '
-                             'donor extraction)')
         if mods is not None:
             raise ValueError('--v1.1 applies the full mod set (the five dnfw '
                              'mods + the three UI mods); --mods must not be '
@@ -225,6 +225,19 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
         if proof_zone:
             raise ValueError('--v1.1 and --proof-zone are mutually exclusive')
         selected = v1_specs.SPECS + v11_specs.SPECS_V11
+        # Donor necessity is DERIVED from the selected spec set, not hardcoded:
+        # only a spec carrying an ``assets`` block needs the donor extraction
+        # (the V1.1 donor-plane injection, :mod:`v11_assets`). dt2icons was the
+        # only assets-bearing mod and is dropped for V1.1b, so the current V1.1
+        # builds donor-free; re-adding an assets-bearing mod re-requires the
+        # donor automatically. (The pin-verified load here also fail-fasts a
+        # drifted spec before any expensive work.)
+        needs_donor = any('assets' in v11_specs.load(m)
+                          for m in v11_specs.SPECS_V11)
+        if needs_donor and donor is None:
+            raise ValueError('--v1.1 requires --donor PATH (the hash-pinned '
+                             'donor extraction): a selected UI mod carries an '
+                             'assets block')
     else:
         if donor is not None:
             raise ValueError('--donor requires --v1.1; without it the donor '
@@ -376,7 +389,10 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
                runtime_sha256=v1_image.sha(runtime),
                expanded_main_sha256=expanded_sha,
                expanded_main_bytes=len(intended_bytes))
-    if v11:
+    # The donor asset set is recorded only when a selected spec actually
+    # carried one (dt2icons era); a donor-free V1.1 (sampfix, no assets) has
+    # no ``v11_assets`` block -- the receipt mirrors the parent's schema.
+    if v11 and asset_spec is not None:
         doc['v11_assets'] = v11_assets.receipt_block(donor, asset_spec)
     meta = doc['boot_tail']
     meta.pop('identity_profile', None)
