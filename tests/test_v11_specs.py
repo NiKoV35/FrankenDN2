@@ -38,8 +38,8 @@ class V11Specs(unittest.TestCase):
         # V1.1 mod set: groupsep + uileds + sampfix. dt2icons was dropped
         # by owner 2026-12-19 ("I don't need it") and its spec, pin and the
         # donor-injection machinery were removed from the tree 2026-12-28;
-        # the historical records (releases/v1.1.json, the emulator record)
-        # keep its story.
+        # the historical records (the emulator record; git history keeps the
+        # old V1.1 manifests) keep its story.
         self.assertEqual(v11.SPECS_V11, ('groupsep', 'uileds', 'sampfix'))
 
     def test_load_rejects_unknown_mod_id(self):
