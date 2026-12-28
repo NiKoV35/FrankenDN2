@@ -12,12 +12,12 @@ the staged form cannot boot in the pinned harness (fixed RTOS entry
 harness can boot. Stock controls are extracted the same way (the raw syx
 section composes a frame: cached control row ``frames: 1``).
 
-Coverage note: ``entries=[]`` on purpose. The three V1.1 mod stubs do not run
-on a plain boot -- groupsep/icon stubs run when the browse list is built and
-drawn, the uileds dark-write flips when the PTN view's LED pass runs. Claiming
-them as coverage entries here would record zeros that mean "not driven", not
+Coverage note: ``entries=[]`` on purpose. The V1.1 mod stubs do not run on a
+plain boot -- the groupsep stub runs when the browse list is built and drawn,
+the uileds dark-write flips when the PTN view's LED pass runs. Claiming them
+as coverage entries here would record zeros that mean "not driven", not
 "broken".
-Task 10 drives them for real (led_peek.py, icon_frame.py).
+Task 10 drives them for real (led_peek.py).
 
 Stock control: measured once, cached at --control-cache (default beside the
 image). Never written into dnfw's own out/ (V1.1 keeps everything outside both

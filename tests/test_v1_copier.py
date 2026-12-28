@@ -29,8 +29,7 @@ def _load_module(name, path):
 copier = _load_module('v1_copier', ROOT/'port/mods/copier.py')
 v11_scan = _load_module('v11_scan', ROOT/'port/mods/scan.py')
 # The selected spec sets, so the placement-vector test models what the stage
-# actually places (not a directory glob that would still see dt2icons.json,
-# kept on disk as pinned history but no longer selected for V1.1b).
+# actually places (not a directory glob that could see unselected specs).
 v1_specs = _load_module('v1_specs_copier', ROOT/'port/mods/specs.py')
 v11_specs = _load_module('v11_specs_copier', ROOT/'port/mods/specs_v11.py')
 
@@ -45,9 +44,10 @@ EXTENTS = [
     (0x403AAC40, 0x467E0000, 1208),   # reloadconfirm
 ]
 
-# Task 5 (V1.1): the five-extent load — the V1.0 four plus dt2icons as the
-# 5th extent. Synthetic set for the generator test: arbitrary VAs, lengths
-# positive multiples of 4. The 6-extent refusal side of this budget
+# Task 5 (V1.1): the five-extent load — the generator's budget boundary
+# (historically the V1.0 four plus a 5th extent; dt2icons was that fifth,
+# dropped 2026-12-19). Synthetic set for the generator test: arbitrary VAs,
+# lengths positive multiples of 4. The 6-extent refusal side of this budget
 # boundary is already pinned by test_rejects_budget_overflow above (the
 # plan's item (b); not duplicated — ledger ruling, Task 5).
 FIVE = [(0x403AA440 + 0x40*i, 0x46790000 + 0x40*i, 12) for i in range(5)]
@@ -264,9 +264,9 @@ class V11CopierCoverage(unittest.TestCase):
     """generate() at the five-extent budget boundary: the 5th extent keeps
     the copier inside its 128 B reservation — 64 B code block (pad4'd) +
     5*12 B table = 124 B — and encodes N == 5. Introduced for V1.1a's
-    dt2icons 5-extent load; V1.1b places four extents (dt2icons dropped),
-    but the generator's budget tops out at five, so the boundary stays
-    pinned here. The 6-extent refusal side: test_rejects_budget_overflow."""
+    five-extent load; the shipped V1.1 set places four extents, but the
+    generator's budget tops out at five, so the boundary stays pinned here.
+    The 6-extent refusal side: test_rejects_budget_overflow."""
 
     def test_five_extents_fit_exactly_124_and_encode_n_five(self):
         blob = copier.generate(FIVE)
@@ -320,8 +320,7 @@ class V11PlacementVectorRealParent(unittest.TestCase):
         (ledger ruling A1); the pure-edit specs (sendloop, groupsep,
         uileds, sampfix) drop out. Sizes come from the specs themselves,
         never hardcoded. Iterates the selected mod set (not a directory
-        glob), so a dropped spec -- dt2icons.json stays on disk as pinned
-        history but is no longer selected -- is correctly excluded."""
+        glob), so an unselected spec is correctly excluded."""
         chunks = []
         selected = list(v1_specs.SPECS) + list(v11_specs.SPECS_V11)
         for mod_id in selected:
@@ -338,8 +337,8 @@ class V11PlacementVectorRealParent(unittest.TestCase):
 
     def test_v11_need_set_places_copier_then_chunks_contiguously(self):
         chunks = self._v11_chunks()
-        # The V1.1b chunk set: the four vendored V1.0 chunks. dt2icons is
-        # dropped (no assets/chunk); sampfix is edit-only (no `code`).
+        # The V1.1 chunk set: the four vendored V1.0 chunks. groupsep/
+        # uileds/sampfix are edit-only (no `code`).
         self.assertEqual({mod for mod, _, _ in chunks},
                          {'directjump', 'lfolength', 'midiarp',
                           'reloadconfirm'})

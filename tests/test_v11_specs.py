@@ -12,7 +12,6 @@ import hashlib
 import importlib.util
 import json
 import shutil
-import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,9 +35,11 @@ def _spec_path(mod_id):
 
 class V11Specs(unittest.TestCase):
     def test_specs_v11_ids(self):
-        # V1.1b mod set: dt2icons dropped by owner ("I don't need it"),
-        # sampfix (busy-clear Fix A) added. dt2icons.json + its SOURCE.json
-        # pin stay in the tree as pinned history; it is no longer selected.
+        # V1.1 mod set: groupsep + uileds + sampfix. dt2icons was dropped
+        # by owner 2026-12-19 ("I don't need it") and its spec, pin and the
+        # donor-injection machinery were removed from the tree 2026-12-28;
+        # the historical records (releases/v1.1.json, the emulator record)
+        # keep its story.
         self.assertEqual(v11.SPECS_V11, ('groupsep', 'uileds', 'sampfix'))
 
     def test_load_rejects_unknown_mod_id(self):
@@ -166,183 +167,107 @@ class GroupsepSpec(unittest.TestCase):
                          hashlib.sha256(data).hexdigest())
 
 
-# sampfix (Fix A, owner-approved 2026-12-19): the defer family (defer-A/B/C
-# at 0x40064F90/0x40065022/0x400650BE) sets the owner busy byte
-# ($6c(ctx)+$268) via set_busy but never resets it -- the only two busy-clear
-# sites are gated and do not fire on a fresh-boot sample load -- so busy stays
-# stuck and the SYN-page SAMP turn only walks the list cursor instead of
-# opening the context layer (a page round-trip heals it by reconstructing the
-# owner with +$268 zeroed). The fix is a busy-clear trampoline in the CAVE
-# spare (the 56 B of zeros after the fixed 80 B entry wrapper at 0x4028DA70)
-# plus three 6 B jsr repoints at the defer tails, so each defer clears busy
-# FIRST (so the notify clear-slots tail-jumps into sees it clear) then runs
-# the original clear-slots. Trampoline hand-assembled with the pinned
-# m68k-linux-gnu-as and objdump -D round-trip verified instruction-for-
-# instruction; it leaves the stack exactly as the original clear-slots call
-# left it, so each defer epilogue is byte-for-byte unchanged.
+# sampfix -- two fixes, both hardware-trialled:
+#
+# Fix A (busy-clear, owner-approved 2026-12-19, shipped V1.1b): the defer
+# family (defer-A/B/C at 0x40064F90/0x40065022/0x400650BE) sets the owner
+# busy byte ($6c(ctx)+$268) via set_busy but never resets it -- the only two
+# busy-clear sites are gated and do not fire on a fresh-boot sample load --
+# so busy stays stuck and the SYN-page SAMP turn only walks the list cursor
+# instead of opening the context layer (a page round-trip heals it by
+# reconstructing the owner with +$268 zeroed). The fix is a busy-clear
+# trampoline in the CAVE spare (the 56 B of zeros after the fixed 80 B entry
+# wrapper at 0x4028DA70) plus three 6 B jsr repoints at the defer tails, so
+# each defer clears busy FIRST (so the notify clear-slots tail-jumps into
+# sees it clear) then runs the original clear-slots. Trampoline hand-
+# assembled with the pinned m68k-linux-gnu-as and objdump -D round-trip
+# verified instruction-for-instruction; the jmp tail leaves the stack
+# exactly as the original clear-slots call left it, so each defer epilogue
+# is byte-for-byte unchanged.
+#
+# Fix B (graft registration, 2026-12-27, shipped V1.1c; V1.1d 2026-12-28):
+# the same symptom on a freshly loaded sample machine has a second root
+# cause -- the get-pair hand-out delivers the stock pair, so the page never
+# reaches the opened state (registry node + view slots) and the D-turn node
+# walker keeps offering the boot stock view. The fix is a rebuilt source-
+# page-route block (604 B at runtime cave VA 0x47ABF174, file 0x399310)
+# plus seven 4 B repoints wiring the stock open/get/destroy paths and the
+# route cache into it; source_page_register replicates the open path's five
+# field writes at the first hand-out of the cached graft pair. V1.1d adds
+# the counterbook the stock open path gives at 0x4005E8BE when it installs
+# page+0xC0 -- `addq.l #1,8(wrapper)` (52a90008): without it the first page
+# switch releases a +8 the cache still owns (measured underflow to
+# 0xFFFFFFFF -> release-fn1 use-after-free -> EXCEPTION DS0059 on hardware,
+# the two regressions the owner reported after the V1.1c flash).
 SAMPFIX_TRAMP_VA = 0x4028DAC0            # CAVE + 80 (0x4028DA70 + 0x50)
 SAMPFIX_TRAMP = ('206f0004' '42280268' '4ef940055ca6')
 SAMPFIX_DEFER_TAILS = (0x4006500C, 0x400650A8, 0x40065160)
 SAMPFIX_TAIL_STOCK = '4eb940055ca6'      # jsr clear-slots (0x40055CA6)
 SAMPFIX_TAIL_NEW = '4eb94028dac0'        # jsr sampfix_tramp
 
+# Fix B: the seven route repoints (4 B target words) and the 604 B rebuilt
+# route block (0x40399710 = file 0x399310 = runtime cave 0x47ABF174).
+SAMPFIX_REPOINT_VAS = (0x4005E846, 0x4005D150, 0x4019E9C4, 0x403A939C,
+                       0x403A93A6, 0x403A9360, 0x403A9406)
+SAMPFIX_REPOINT_TARGETS = {'47abf274', '47abf29c', '47abf3a0', '47abf3bc',
+                           '47abf3c0', '47abf3c8', '47abf174'}
+SAMPFIX_CAVE_VA = 0x40399710
+SAMPFIX_CAVE_LEN = 604                   # 600 B stock spare + 4 B (V1.1d)
+SAMPFIX_CAVE_PROLOGUE = '4e56ffd0'       # link.w %a6,#-48
+SAMPFIX_CAVE_REFCOUNT_FIX = '52a90008'   # addq.l #1,8(%a1) -- V1.1d
+
 
 class SampfixSpec(unittest.TestCase):
     def test_sampfix_spec_content(self):
         spec = v11.load('sampfix')
-        self.assertEqual(len(spec['edits']), 4)
+        self.assertEqual(len(spec['edits']), 12)
         edits = {e['va']: e for e in spec['edits']}
-        # The trampoline: 14 B in the CAVE spare; stock is zero there.
+        # Fix A -- the trampoline: 14 B in the CAVE spare; stock is zero.
         tramp = edits[SAMPFIX_TRAMP_VA]
         self.assertEqual(tramp['stock'], '00' * 14)
         self.assertEqual(tramp['new'], SAMPFIX_TRAMP)
         self.assertEqual(len(bytes.fromhex(SAMPFIX_TRAMP)), 14)
-        # The three defer-tail repoints (defer-A/B/C).
+        # Fix A -- the three defer-tail repoints (defer-A/B/C).
         for va in SAMPFIX_DEFER_TAILS:
             edit = edits[va]
             self.assertEqual(edit['stock'], SAMPFIX_TAIL_STOCK)
             self.assertEqual(edit['new'], SAMPFIX_TAIL_NEW)
             self.assertEqual(len(bytes.fromhex(edit['stock'])), 6)
             self.assertEqual(len(bytes.fromhex(edit['new'])), 6)
+        # Fix B -- the seven route repoints: 4 B target words into the
+        # rebuilt block, nothing else in the edit set.
+        self.assertEqual(set(edits) - {SAMPFIX_TRAMP_VA, SAMPFIX_CAVE_VA}
+                         - set(SAMPFIX_DEFER_TAILS), set(SAMPFIX_REPOINT_VAS))
+        targets = set()
+        for va in SAMPFIX_REPOINT_VAS:
+            edit = edits[va]
+            self.assertEqual(len(bytes.fromhex(edit['new'])), 4)
+            targets.add(edit['new'])
+        self.assertEqual(targets, SAMPFIX_REPOINT_TARGETS)
+        # Fix B -- the rebuilt route block: 604 B in the verified zero
+        # spare; block prologue + the V1.1d graft-wrapper +8 page-slot
+        # refcount increment (exactly once).
+        cave = edits[SAMPFIX_CAVE_VA]
+        self.assertEqual(cave['stock'], '00' * SAMPFIX_CAVE_LEN)
+        cave_new = bytes.fromhex(cave['new'])
+        self.assertEqual(len(cave_new), SAMPFIX_CAVE_LEN)
+        self.assertTrue(cave_new.startswith(
+            bytes.fromhex(SAMPFIX_CAVE_PROLOGUE)))
+        self.assertEqual(cave['new'].count(SAMPFIX_CAVE_REFCOUNT_FIX), 1)
+        # Guards mirror every edit: 12 guards, one per edit VA.
         guards = {g['va']: g['bytes'] for g in spec['guards']}
+        self.assertEqual(set(guards), set(edits))
         self.assertEqual(guards[SAMPFIX_TRAMP_VA], '00' * 14)
+        self.assertEqual(guards[SAMPFIX_CAVE_VA], '00' * SAMPFIX_CAVE_LEN)
         for va in SAMPFIX_DEFER_TAILS:
             self.assertEqual(guards[va], SAMPFIX_TAIL_STOCK)
+        for va in SAMPFIX_REPOINT_VAS:
+            self.assertEqual(guards[va], edits[va]['stock'])
 
     def test_sampfix_pin_matches_file(self):
         pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
         data = (v11.SPECS_V11_DIR/'sampfix.json').read_bytes()
         self.assertEqual(pins['sampfix.json']['sha256'],
-                         hashlib.sha256(data).hexdigest())
-
-
-# Final bytes of the dt2icons icon stub (80 B region: 78 B code + 2 B nop
-# pad, T table 4-aligned after). Hand-encoded per the Task-2 ruling: 8-bit
-# branches only, objdump -D round-trip verified instruction-for-instruction
-# at 0x467A0000 (Task 4). The shared `addql #4,%sp` at 0x06 drops the stub's
-# own jsr ret (sp -> the saved d2-d4 block base, the stock epilogue's frame);
-# done2 is then the bare stock early-return epilogue (0x4005933C:
-# moveml/lea/rts). The done2-side second `588f` shipped by Task 4 was a
-# final-review defect (moveml read the wrong slots and rts jumped into the
-# caller's frame); fixed to a nop -- the bhis target 0x42 is unchanged and
-# the blob length/offsets are untouched. The draw path replicates the stock
-# case tail (0x400592D6..0x40059336) byte-for-byte with the descriptor
-# pointer in d1 (stock uses d0; d1 is free under the hook).
-DT2ICONS_STUB = ('0c400004' '633a' '588f' '0c40000a' '6234' '41f9467a0050'
-                 '5b80' '22300c00' '42af0020' '5384' '5483' '2f44001c'
-                 '2f410014' '2f430018' '2f420010' '4cd7001c' '4fef000c'
-                 '4ef9401157fc' '4e75' '4e71' '4cd7001c' '4fef000c' '4e75'
-                 '4e71')
-
-DT2ICONS_CHUNK_VA = 0x467A0000
-DT2ICONS_TABLE_OFF = 0x50        # 6 descriptor-pointer longwords
-DT2ICONS_DESC_OFF = 0x68         # 4 descriptors x 28 B
-DT2ICONS_PLANES_OFF = 0xD8       # 8 plane slots x 44 B (ZERO in spec blob)
-DT2ICONS_BLOB_LEN = 568
-
-DT2ICONS_HOOK_STOCK = '7204b280657e'   # moveq #4,%d1; cmpl %d0,%d1; bcss
-DT2ICONS_HOOK_NEW = '4eb9467a0000'     # jsr 0x467A0000 (stub at chunk offset 0)
-DT2ICONS_EPILOGUE_STOCK = '4cd7001c4fef000c4e75'  # 0x4005933C early return
-
-# Donor pins (spike B §Q3; donor file offset = donor_va - 0x40000400; donor
-# bytes live only in /Users/nikov/IA/build/v1.1-spike/donor-dt2/, pinned here
-# as sha256 and injected at build time). NOTE: oneshot_mask, werp_pattern,
-# repitch_pattern and grid_pattern are byte-identical in the donor (all
-# 11 rows = 0xfe000000: rectangular mask / solid-bar patterns) — verified by
-# glyph decode (pattern & mask) against the spike B §Q3 decoded art.
-DT2ICONS_DONOR_SHA = '57bb4dfa8df07d846adc72fdb4fb0d3cd3c5680c524bf498338460207e008e7d'
-DT2ICONS_DONOR_PLANES = [
-    ('oneshot_pattern', 0x402FEA60,
-     '06fa5446e2aa05b445d8a6ba7040ce0994f4bbf24cfb60e83425ec24ce8c8acc'),
-    ('oneshot_mask', 0x402FEA34,
-     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
-    ('werp_pattern', 0x402EFA74,
-     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
-    ('werp_mask', 0x402EFAA0,
-     '9a4941255bd01884d86eddb9247237d9a26e7cdf90f298504668405a85893604'),
-    ('repitch_pattern', 0x402F8580,
-     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
-    ('repitch_mask', 0x402F85AC,
-     'ce9c960b8c103b316d0dc355d232fa26933c325ab241cade691c48b4b698f0de'),
-    ('grid_pattern', 0x402F37DC,
-     '4e30298b57918a3d527bc2a9a043fc197e03f7e9dec1b0354ecc6577ecbda3ba'),
-    ('grid_mask', 0x402F3808,
-     'bb2389e098779e3a791b42c1c517681ccfba765fb17939966ed272a2871eae87'),
-]
-
-
-class Dt2iconsSpec(unittest.TestCase):
-    def test_dt2icons_stub_shape(self):
-        data = bytes.fromhex(DT2ICONS_STUB)
-        self.assertEqual(len(data), 80)
-        self.assertEqual(len(data) % 4, 0)
-
-    def test_dt2icons_spec_content(self):
-        # dt2icons is no longer in SPECS_V11 (dropped for V1.1b, owner
-        # 2026-12-19); the spec + its SOURCE.json pin stay in the tree as
-        # pinned history and verify_pins() still enforces the pin. Read the
-        # file directly so the history content check survives without
-        # re-selecting the mod.
-        spec = json.loads(_spec_path('dt2icons').read_text())
-        # Hook edit: 6 B jsr over the stock bound-check trio.
-        self.assertEqual(len(spec['edits']), 1)
-        edit = spec['edits'][0]
-        self.assertEqual(edit['va'], 0x400592B8)
-        self.assertEqual(edit['stock'], DT2ICONS_HOOK_STOCK)
-        self.assertEqual(edit['new'], DT2ICONS_HOOK_NEW)
-        self.assertEqual(len(bytes.fromhex(edit['stock'])), 6)
-        self.assertEqual(len(bytes.fromhex(edit['new'])), 6)
-        # Guards: hook site (mirrors the edit) + the early-return epilogue
-        # done2 replicates.
-        guards = {g['va']: g['bytes'] for g in spec['guards']}
-        self.assertEqual(guards[0x400592B8], DT2ICONS_HOOK_STOCK)
-        self.assertEqual(guards[0x4005933C], DT2ICONS_EPILOGUE_STOCK)
-        # Chunk: code.va, blob length/alignment, stub at offset 0.
-        code = spec['code']
-        self.assertEqual(code['va'], DT2ICONS_CHUNK_VA)
-        blob = bytes.fromhex(code['blob'])
-        self.assertEqual(len(blob), DT2ICONS_BLOB_LEN)
-        self.assertEqual(len(blob) % 4, 0)
-        self.assertEqual(blob[:0x50], bytes.fromhex(DT2ICONS_STUB))
-        # T: descriptor pointer table, index = id-5; Werp/Stretch and
-        # Grid/Slice share descriptors (owner decision 3).
-        desc_va = DT2ICONS_CHUNK_VA + DT2ICONS_DESC_OFF
-        plane_va = DT2ICONS_CHUNK_VA + DT2ICONS_PLANES_OFF
-        table = [int.from_bytes(blob[DT2ICONS_TABLE_OFF + 4*i:
-                                      DT2ICONS_TABLE_OFF + 4*i + 4], 'big')
-                 for i in range(6)]
-        self.assertEqual(table, [desc_va + 28*k
-                                 for k in (0, 1, 1, 2, 3, 3)])
-        # D: 4 descriptors x 28 B {vtable, h=11, w=7, rowWords=1, pattern,
-        # mask, flag=0}; pattern/mask VAs are the slot VAs.
-        for i in range(4):
-            off = DT2ICONS_DESC_OFF + 28*i
-            fields = struct.unpack('>IIIIIII', blob[off:off + 28])
-            self.assertEqual(fields, (0x4020650C, 0x0B, 0x07, 1,
-                                      plane_va + 44*(2*i),
-                                      plane_va + 44*(2*i + 1), 0))
-        # P: 8 plane slots x 44 B, ZERO in the spec blob (donor injection).
-        self.assertEqual(blob[DT2ICONS_PLANES_OFF:], b'\x00' * 352)
-        # Labels: chunk-relative landmarks consistent with the layout.
-        labels = spec['labels']
-        self.assertEqual(labels['entry'], DT2ICONS_CHUNK_VA)
-        self.assertEqual(labels['table'],
-                         DT2ICONS_CHUNK_VA + DT2ICONS_TABLE_OFF)
-        # Assets: donor file pin + 8 plane pins in slot order.
-        assets = spec['assets']
-        self.assertEqual(assets['donor_sha256'], DT2ICONS_DONOR_SHA)
-        planes = assets['planes']
-        self.assertEqual(len(planes), 8)
-        for entry, (name, donor_va, sha) in zip(planes,
-                                                DT2ICONS_DONOR_PLANES):
-            self.assertEqual(entry['name'], name)
-            self.assertEqual(entry['donor_va'], donor_va)
-            self.assertEqual(entry['sha256'], sha)
-
-    def test_dt2icons_pin_matches_file(self):
-        pins = json.loads((v11.SPECS_V11_DIR/'SOURCE.json').read_text())['files']
-        data = (v11.SPECS_V11_DIR/'dt2icons.json').read_bytes()
-        self.assertEqual(pins['dt2icons.json']['sha256'],
                          hashlib.sha256(data).hexdigest())
 
 

@@ -1,7 +1,7 @@
 """build_v11's fail-fast guards + build.py's two-spot V1.1 wiring.
 
-The chain's happy path is proved end-to-end by the Task 11 gate rebuild
-(A5/B11: the packaged syx sha-matches releases/v1.1.json). These tests pin
+The chain's happy path is proved end-to-end by the gate rebuild
+(A5/B11: the packaged syx sha-matches releases/v1.1d.json). These tests pin
 the refusals that must fire before any subprocess runs -- with temp files
 only, so they never depend on this machine's build inputs -- and the wiring
 itself: build.py accepts --target V1.1 and dispatches it into
@@ -34,9 +34,6 @@ class FakeArgs:
     fail-fast order reachable without this machine's build inputs."""
 
     def __init__(self, tmp, **kw):
-        donor = tmp / 'donor-section_3_MAIN_OS.bin'
-        donor.write_bytes(b'donor stand-in: the wrapper checks presence; '
-                          b'the stage checks the hash pin')
         toolchain = tmp / 'paths.json'
         tool = tmp / 'container_tool'
         tool.write_bytes(b'')
@@ -48,7 +45,6 @@ class FakeArgs:
         self.out = tmp / 'V1.1.syx'
         self.toolchain = toolchain
         self.work = None
-        self.donor = donor
         self.mods = None
         for key, value in kw.items():
             setattr(self, key, value)
@@ -64,22 +60,11 @@ class Guards(unittest.TestCase):
     def tearDown(self):
         self._tmpdir.cleanup()
 
-    def test_default_donor_path_pinned(self):
-        self.assertEqual(
-            self.su.DEFAULT_DONOR,
-            Path('/Users/nikov/IA/build/v1.1-spike/donor-dt2/section_3_MAIN_OS.bin'))
-
     def test_sample_bank_refused(self):
         args = FakeArgs(self.tmp, sample_bank=self.tmp / 'bank')
         with self.assertRaises(ValueError) as ctx:
             self.su.build(args)
         self.assertIn('gate configuration', str(ctx.exception))
-
-    # NOTE: the wrapper no longer refuses a missing donor. Donor necessity
-    # is derived from the selected spec set and owned by the stage (it
-    # requires --donor only when a selected mod carries an assets block;
-    # the V1.1b set carries none). The wrapper passes --donor only when the
-    # file is present -- covered by the stage-level tests, not here.
 
     def test_missing_container_tool_refused(self):
         bad = self.tmp / 'bad-paths.json'

@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.1",
+  "status": "rc",
+  "date": "2026-12-28",
+  "stable_baseline": "R028",
+  "previous_stable": "R012",
+  "outputs": {
+    "main_sha256": "38bb0554ab322f1b607aabd22709808d2055463be32e77dc7ad103b7b5da2c74",
+    "expanded_main_sha256": "0c7e1ef0c0329a9878d167db61bb7999ab4573dfb5dd721b3aa2d31464a7fa0a",
+    "runtime_sha256": "029005494f2cd30771dfc7e554a9660601e12c79c77d6b7032dcf5050e15f383",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "41c817b346ac37d92e99295ded0f936cd682caf82854bd53b70e47d695f95a64",
+    "sysex_bytes": 2582176,
+    "sysex_name": "V1.1d.syx"
+  },
+  "changes": [
+    "V1.1d = V1.1b + the sampfix graft-registration fix (Fix B, V1.1c 2026-12-27) + the V1.1d refcount counterbook (2026-12-28); hardware-confirmed by the owner the same day ('everything seems fixed and working !'). Inherited unchanged: the R028 stage-output base (six sampler Machines, SEM filter R023-R027, Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix), R028's unchanged DSP section 7 (ae315fc0...), and the five vendored dnfw mods (sendloop, directjump, midiarp, reloadconfirm, lfolength -- per-mod entries in releases/v1.0.json; blanket-confirmed on the V1.1a image by the owner 2026-12-19). V1.1 UI mods carried: groupsep + uileds (hardware-confirmed on V1.1a; edits byte-identical since). dt2icons: owner-dropped 2026-12-19 ('I don't need it') and FULLY REMOVED from the tree 2026-12-28 -- spec, SOURCE.json pin, the v11_assets donor-injection machinery, the icon_frame harness and its tests, the stub_unit dt2icons checks, and the stage/wrapper --donor plumbing are gone; the mod's story stays in the dated historical records (releases/v1.1.json, releases/v1.1b.json, docs/verification/v1.1-emulator.md). The 'V1.1' image stamp is retained (owner naming 2026-12-19: sha-only identification); releases/v1.1.json and releases/v1.1b.json stay untouched as the historical records.",
+    {
+      "id": "groupsep",
+      "summary": "Separator between the DN2 and DT2 machine groups in the machine list: the group stub in the R028 runtime-copy window rewritten (pure image edit, no chunk), so the browse list draws a separator line between the two blocks (two separators per list vs stock's one). V1.1 list order {0,2,1,3,5,6,7,8,9,10,4}; the group vector is pinned by the stub unit.",
+      "emulator_status": "verified (record sections 4.1/7): stub unit on the booted V1.1 image -- group vector [1,1,1,1,2,2,2,2,2,2,3,0,0,0] and per-id map [1,1,1,1,3,2,2,2,2,2,2,0,0,0] through Kit.call, presence check on the runtime stub; the 29-case regression is 27/29 identical to V1.0 run-8 (record section 5).",
+      "hardware_status": "confirmed (owner, 2026-12-19: rendered two-separator behavior accepted -- owner-confirmed on the V1.1 image ('all other mods ok') and in the V1.1a blanket confirmation); carried byte-identical into V1.1b/V1.1c/V1.1d and covered by the owner's V1.1d confirmation 2026-12-28"
+    },
+    {
+      "id": "uileds",
+      "summary": "Lights the [UP]/[DOWN] arrow LEDs (ch 14/15, ids 15/16) magenta (0x61) wherever the LED handler reaches its shared tail -- the PTN pattern view AND bank selection (ungated, owner decision 2026-12-19). The two stock per-frame dark-writes in FUN_400FA408 are flipped in place (pea 0x71/0x1 -> pea 0x61/0x2; id immediates and SET_LED layout untouched): immediate-only, zero added stack depth, handler path V1.0-identical plus the immediates. The original V1.1 design (a 76 B LED wrapper in the groupsep padding + a 0x4020097C slot retarget, image 6bffcad1...) was removed as the root cause of the owner-reported DS0059 stack exception (power-cycle + project load, plain PTN view); V1.1a supersedes it. Pure image edit, no chunk.",
+      "emulator_status": "verified on V1.1a (record section 8): the stub unit pins both flips at runtime (0x400FA630/0x400FA646) and the untouched directjump slot word at 0x4020097C; the 29-case regression's leds case supplies the ch3 navigation vector on panel_drive ([71 61 01 83 71] build vs [71 71 01 83 71] stock -- the hardware-proven V1.0 pins). led_peek's rendered arrow check stays hardware-side under the fallback clause (record sections 4.2/4.3: the cfkit main-screen path crashes on R028-lineage images).",
+      "hardware_status": "confirmed (owner, 2026-12-19, V1.1a blanket confirmation 'everything is fine': ch14/15 magenta 0x61 in the pattern view AND bank selection, dark outside the view; DS0059 absent on power-cycle + project load); carried byte-identical into V1.1b/V1.1c/V1.1d and covered by the owner's V1.1d confirmation 2026-12-28"
+    },
+    {
+      "id": "sampfix",
+      "summary": "Turn-SAMP context-layer fix, two layers. Fix A (busy-clear, owner-approved 2026-12-19, shipped V1.1b): all three defer-job functions (0x40064F90/0x40065022/0x400650BE) set the owner busy byte (+0x268) via set_busy, run the job fully synchronously, call clear-slots and return -- busy is NEVER cleared; the drawer's SAMP branch then takes the inline-change path instead of opening the context layer. A 14 B busy-clear trampoline in the CAVE spare at 0x4028DAC0 plus three 6 B defer-tail jsr repoints (0x4006500C/0x400650A8/0x40065160) clear busy FIRST, matching the page-round-trip heal. Fix B (graft registration, 2026-12-27, shipped V1.1c): the same first-D-turn symptom on a freshly loaded sample machine has a second root cause -- the get-pair hand-out delivers the stock pair, so the page never reaches the opened state and the D-turn node walker keeps offering the boot stock view. The fix rebuilds the source-page-route block (604 B at runtime cave VA 0x47ABF174, file 0x399310, inside the verified zero spare) whose source_page_register replicates the open path's five field writes at the first hand-out of the cached graft pair (built ONLY for sample machines, types 5..10), plus seven 4 B repoints wiring the stock open/get/destroy paths and the route cache into it. V1.1d (2026-12-28): the graft wrapper's +8 page-slot refcount counterbook -- one instruction (addq.l #1,8(wrapper) = 52a90008) in source_page_register, exactly what the stock open path does at 0x4005E8BE when it installs page+0xC0=wrapper; V1.1c skipped it, so the first page switch after the heal released a +8 the cache still owns (measured underflow to 0xFFFFFFFF -> release-fn1 use-after-free -> the owner's two EXCEPTION DS0059 regressions: error loading a new project, error switching pages with a sample-based Machine loaded). Pure image edit, no chunk; the route block was assembled with the pinned gas (-mcpu=5475), linked -Ttext=0x47ABF174, dual-decoder verified (cfv4e + 68040), no 4EBA, no stale refs.",
+      "emulator_status": "verified (A/B on the EMULATORONLY twins -- never flashed): V1.1c reproduces the underflow (+4/+8 -> 0xFFFFFFFF on the first page switch after the heal); V1.1d is clean (+8 = 2 after the heal, page switches stay in {1,2}, 4x SYN<->FLTR round trips steady-state, machine change settles 1/1 -- no leak); heal markers, registry walk and route addresses identical between V1.1c and V1.1d except the wrapper +8 (the fix). Honest caveat: the crash is hardware-only (the emulator never crashed on V1.1c) -- the emulator proves the refcount invariant, not the DS0059 itself. Scratch records outside the repo: /Users/nikov/IA/build/v1.1d/repro_v11d.json + repro_v11d_rounds.json.",
+      "hardware_status": "confirmed (owner flashed V1.1d 2026-12-28: 'everything seems fixed and working !' -- the first-D-turn-on-SAMP heal works on hardware and both DS0059 regressions introduced by the V1.1c trial are gone)"
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [
+      "V1.1a (FrankenDN2_V1.1a.syx, 80b8ea50...): owner blanket confirmation 2026-12-19 ('flashed V1.1a, everything is fine') -- carries over to V1.1d for the groupsep/uileds edits (byte-identical since) and the five vendored mods.",
+      "V1.1d (V1.1d.syx, 41c817b3...): owner confirmation 2026-12-28 ('everything seems fixed and working !') -- sampfix Fix A + Fix B + the V1.1d counterbook: the first D-turn on SAMP of a freshly loaded sample-based Machine opens the context layer instead of scrolling, and the two DS0059 regressions of the V1.1c trial (error loading a new project; error switching pages with a sample-based Machine loaded) are gone."
+    ],
+    "offline_checked": [
+      "Spec/chunk identity chain: the V1.1 spec set is the five vendored mods (pins in port/mods/specs/SOURCE.json, dnfw pin 3e0a73f) plus groupsep/uileds/sampfix (pins in port/mods/specs_v11/SOURCE.json, origin frankendn2-original; sampfix sha256 ae091bc3... since V1.1d). All four chunks (directjump/lfolength/midiarp/reloadconfirm) are byte-identical spec == receipt == in-image; every sampfix edit (12: the Fix A trampoline + 3 defer tails + 7 route repoints + the 604 B rebuilt block) is verified landed in the built expanded image (tests/test_v11_stage.py), and the icon hook at 0x400592B8 is pinned STOCK in the image.",
+      "dt2icons removal (2026-12-28): the spec, its SOURCE.json pin, the v11_assets donor-injection module, the icon_frame harness, the stub_unit dt2icons checks, the test_stub_unit pairing tests and the stage/wrapper --donor plumbing were removed together (verify_pins() covers the remaining pins; the tree builds donor-free by construction -- no donor input exists).",
+      "Emulator A/B (sampfix V1.1c vs V1.1d): see the sampfix changes entry. The EMULATORONLY twins (FS-bypass + WRITE_GUARD-unblock NOPs @0x2DF800/0x2DF88C) are NEVER flashed and carry no claim beyond refcount health; the delivered V1.1d.syx was verified free of those bytes.",
+      "DSP provenance: V1.1d ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256 = the fresh R028 build's section 7).",
+      "Clean reproducibility gate: python3 -B build.py --target V1.1 reproduces V1.1d's delivered syx byte-identically (41c817b3...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.1 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the cleaned tree: 163 passed + 46 subtests (pytest; test_v11_specs / test_v11_stage [real R028 parent] / test_v11_build / test_v1_copier and the carried V1.0/V1.1 suites); releases/v1.1.json and releases/v1.1b.json stay untouched as the historical records."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-28",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.1`) reproduces V1.1d's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v11.py chains the gate-configured R028 build (official inputs) into the V1.1 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.1: the five vendored mods plus groupsep/uileds/sampfix), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. The dt2icons donor-injection machinery was removed from the tree 2026-12-28 (owner-dropped the mod 2026-12-19); the stage has no --donor input and the build is donor-free by construction. DSP provenance: V1.1d ships the R028 chain's DSP ae315fc0... -- not the r028-p2 dev parent's syx section 7 (1b858714..., the R025 base that parent's syx carried). Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1 browser parity is not supported."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped: with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock), because the midiarp hook converts a PLAY-step trig on a MIDI-masked track while stock's PLAY-step DSP quirk also voices the note. Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Re-verified identical in V1.1: the 29-case regression is 27/29 build-side with the run-8 signature (record section 5; ruling B8 stands). Everything from the second trig onward is stock-identical; not a porting corruption. V1.1d ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item.",
+    "ISR margin UNMEASURED: DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7; inherited). No ship claim covers ISR headroom until the hardware reading (trial list: DTCN2 stamps at hook entry/exit and before the frame ISR's RTE, max/average, frame headroom).",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, V1.0 record sections 2.3/8.8.8; inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path.",
+    "Chunk-zone clobber proof is a hardware item: V1.0 covered 0x46790000-0x467EFFFF; V1.1d places four extents in that zone (directjump 0x46790000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; 4-extent copier table, 112 B). The V1.1a-era fifth extent (dt2icons, 0x467a0000) was dropped 2026-12-19 and removed from the tree 2026-12-28. The emulator shows the zones intact through play (V1.0 record section 8.7; V1.1a regression with zero fault-watch hits) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump): the old pattern's arp stops at the jump - documented actual behavior (V1.0 record section 8.7; inherited). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves remains deferred: its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe. V1.1d ships groupsep/uileds/sampfix; lfowaves is not among them.",
+    "The emulator's rendered-frame path (cfkit main-screen) crashes on every R028-lineage image (V1.1 record section 4.3: ruled emulator-vs-hardware divergence), so rendered UI checks could not run as committed emulator gates; the rendered contracts (two separators, magenta arrow LEDs, the opened SAMP context layer) are hardware-confirmed instead -- by the owner on the flashed V1.1d, 2026-12-28.",
+    "USB audio is untested on V1.1d (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "V1.1b",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}

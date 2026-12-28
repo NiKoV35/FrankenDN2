@@ -42,14 +42,9 @@ pattern ``0xA5``, stamp ``PRF1``, receipt ``build='V1.0-PROOF'``,
 ``mods_applied=[]``, and the zone recorded as a single fill extent.
 
 ``--v1.1`` builds V1.1 = the five dnfw mods followed by the ``specs_v11``
-UI mods (groupsep, uileds, sampfix for V1.1b), stamp ``V1.1``. The donor
-extraction (``--donor PATH``) is required only when a selected UI mod
-carries an ``assets`` block (the donor-plane injection, :mod:`v11_assets`;
-dt2icons was the only such mod and is dropped for V1.1b), and the receipt
-gains a ``v11_assets`` block only in that case. ``--mods``/``--proof-zone``
-are refused under ``--v1.1``, and a stray ``--donor`` is refused without it
-(the bytes would otherwise be silently ignored). The ``v11=False`` path is
-byte-identical to V1.0.
+UI mods (groupsep, uileds, sampfix), stamp ``V1.1``. ``--mods``/``--proof-zone``
+are refused under ``--v1.1``. The ``v11=False`` path is byte-identical to
+V1.0.
 
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
@@ -81,7 +76,6 @@ import image as v1_image  # noqa: E402
 import scan as v1_scan  # noqa: E402
 import specs as v1_specs  # noqa: E402
 import specs_v11 as v11_specs  # noqa: E402
-import v11_assets  # noqa: E402
 
 BASE = v1_image.BASE
 CUT = v1_image.CUT
@@ -198,19 +192,13 @@ def reexpand(staged: bytes) -> bytes:
             + aplib.depack(blob[SECTION_HEADER:SECTION_HEADER + declared]))
 
 
-def build(parent, out, mods=None, proof_zone=False, v11=False,
-          donor=None) -> dict:
+def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
     """Build the V1.0 (or V1.1) image from the R028 parent; write to ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
-    ``specs_v11`` UI mods, stamp ``V1.1``. The donor extraction is required
-    only when a selected UI mod carries an ``assets`` block (the donor-plane
-    injection, :mod:`v11_assets`) -- dt2icons was the only such mod and is
-    dropped for V1.1b, so the current V1.1 builds donor-free and the receipt
-    has no ``v11_assets`` block. It refuses ``mods`` (no partial V1.1
-    selection) and ``proof_zone``; conversely a stray ``donor`` is refused
-    without ``v11`` (the bytes would otherwise be silently ignored). The
-    ``v11=False`` path is byte-identical to the V1.0 stage.
+    ``specs_v11`` UI mods, stamp ``V1.1``. It refuses ``mods`` (no partial
+    V1.1 selection) and ``proof_zone``. The ``v11=False`` path is
+    byte-identical to the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
     anything is written to ``out``.
@@ -225,23 +213,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
         if proof_zone:
             raise ValueError('--v1.1 and --proof-zone are mutually exclusive')
         selected = v1_specs.SPECS + v11_specs.SPECS_V11
-        # Donor necessity is DERIVED from the selected spec set, not hardcoded:
-        # only a spec carrying an ``assets`` block needs the donor extraction
-        # (the V1.1 donor-plane injection, :mod:`v11_assets`). dt2icons was the
-        # only assets-bearing mod and is dropped for V1.1b, so the current V1.1
-        # builds donor-free; re-adding an assets-bearing mod re-requires the
-        # donor automatically. (The pin-verified load here also fail-fasts a
-        # drifted spec before any expensive work.)
-        needs_donor = any('assets' in v11_specs.load(m)
-                          for m in v11_specs.SPECS_V11)
-        if needs_donor and donor is None:
-            raise ValueError('--v1.1 requires --donor PATH (the hash-pinned '
-                             'donor extraction): a selected UI mod carries an '
-                             'assets block')
     else:
-        if donor is not None:
-            raise ValueError('--donor requires --v1.1; without it the donor '
-                             'bytes would be silently ignored')
         selected = _select_mods(mods, proof_zone)
 
     parent_staged, receipt, expanded = _verify_parent(parent)
@@ -251,8 +223,6 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     # Apply the selected specs in the fixed order (refuse on any mismatch).
     mods_applied = []
     chunks = []  # (mod_id, chunk RAM VA, blob) for specs carrying `code`
-    asset_spec = None   # the (single) spec carrying an `assets` block
-    asset_mod = None
     for mod_id in selected:
         spec = (v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
                 else v1_specs.load(mod_id))
@@ -261,15 +231,6 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
                              'guards': spec['guards']})
         if 'code' in spec:  # ruling A1: chunked-ness = presence of `code`
             code_va, blob = v1_apply.chunk_of(spec)
-            if 'assets' in spec:
-                # V1.1 donor-plane injection: hash-pinned bytes into the
-                # spec blob's zero slots (refuses any pin/slot mismatch).
-                if asset_spec is not None:
-                    raise ValueError(f'both {asset_mod} and {mod_id} carry '
-                                     'assets blocks; the V1.1 receipt '
-                                     'records exactly one donor asset set')
-                blob = v11_assets.inject(blob, spec, donor)
-                asset_spec, asset_mod = spec, mod_id
             chunks.append((mod_id, code_va, blob))
 
     stamp_id = (b'PRF1' if proof_zone
@@ -389,11 +350,6 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
                runtime_sha256=v1_image.sha(runtime),
                expanded_main_sha256=expanded_sha,
                expanded_main_bytes=len(intended_bytes))
-    # The donor asset set is recorded only when a selected spec actually
-    # carried one (dt2icons era); a donor-free V1.1 (sampfix, no assets) has
-    # no ``v11_assets`` block -- the receipt mirrors the parent's schema.
-    if v11 and asset_spec is not None:
-        doc['v11_assets'] = v11_assets.receipt_block(donor, asset_spec)
     meta = doc['boot_tail']
     meta.pop('identity_profile', None)
     meta.update(stored_bytes=len(blob), expanded_tail_bytes=len(tail),
@@ -440,14 +396,10 @@ def main(argv=None):
                              'over 0x46790000..0x467EFFFF, stamp PRF1')
     parser.add_argument('--v1.1', dest='v11', action='store_true',
                         help='V1.1 build: the five dnfw mods + the three '
-                             'UI mods (specs_v11), stamp V1.1, donor-plane '
-                             'injection (--donor required)')
-    parser.add_argument('--donor', type=Path, default=None,
-                        help='hash-pinned donor extraction '
-                             '(required with --v1.1)')
+                             'UI mods (specs_v11), stamp V1.1')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
-          v11=args.v11, donor=args.donor)
+          v11=args.v11)
 
 
 if __name__ == '__main__':
