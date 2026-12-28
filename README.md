@@ -14,13 +14,18 @@ audio for Digitone II—alongside its stock synth Machines.**
 Play stereo samples chromatically, stretch and slice loops, record the main mix,
 and send individual tracks and effect returns to your DAW.
 
-**R028 is the current release candidate; R012 remains the stable target.** R028
-carries R027's **SEM filter** — a seventh filter type based on Faust's Oberheim
-state-variable model, sweeping low-pass → notch → high-pass with band-pass at
-TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER page
-([SEM filter guide](docs/sem-filter.md)) — and adds a browser-open popup fix,
+**V1.1d is the current hardware-confirmed release and the default build
+target** — `python3 build.py` (with your official OS files) builds it and
+gates it against `releases/v1.1d.json`. It carries the R028 base — R027's
+**SEM filter** (a seventh filter type based on Faust's Oberheim state-variable
+model, sweeping low-pass → notch → high-pass with band-pass at TYPE 127, with
+its computed response and LP · NOTCH · HP icons on the FILTER page
+([SEM filter guide](docs/sem-filter.md)), a browser-open popup fix,
 sample-Machine parameter persistence across Machine switches, and a +12 dB
-default sample playback gain.
+default sample playback gain) — plus the vendored mods (sendloop, directjump,
+midiarp, reloadconfirm, lfolength) and the groupsep / uileds / sampfix UI
+mods, hardware-confirmed by the owner on 2026-12-28. R012 remains the stable
+target.
 
 > [!IMPORTANT]
 > **USB audio is untested on the candidates.** It was reported broken on the unpublished
