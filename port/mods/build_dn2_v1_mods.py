@@ -46,6 +46,12 @@ UI mods (groupsep, uileds, sampfix), stamp ``V1.1``. ``--mods``/``--proof-zone``
 are refused under ``--v1.1``. The ``v11=False`` path is byte-identical to
 V1.0.
 
+``--v1.2`` builds V1.2 = the four dnfw mods MINUS sendloop (``specs.SPECS_V12``:
+the owner's hardware A/B of 2026-12-28 pinned sendloop as the meter-lag
+regression cause; its removal fixed the lag) followed by the same ``specs_v11``
+UI mods, stamp ``V1.2``. ``--mods``/``--proof-zone`` are refused under
+``--v1.2`` and ``--v1.1``/``--v1.2`` are mutually exclusive.
+
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
 after a ``sys.path`` insertion of this directory, so the stage is
@@ -192,12 +198,17 @@ def reexpand(staged: bytes) -> bytes:
             + aplib.depack(blob[SECTION_HEADER:SECTION_HEADER + declared]))
 
 
-def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
-    """Build the V1.0 (or V1.1) image from the R028 parent; write to ``out``.
+def build(parent, out, mods=None, proof_zone=False, v11=False,
+          v12=False) -> dict:
+    """Build the V1.0 (or V1.1, or V1.2) image from the R028 parent; write to
+    ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
-    ``specs_v11`` UI mods, stamp ``V1.1``. It refuses ``mods`` (no partial
-    V1.1 selection) and ``proof_zone``. The ``v11=False`` path is
+    ``specs_v11`` UI mods, stamp ``V1.1``. ``v12=True`` builds V1.2: the four
+    dnfw mods minus sendloop (``specs.SPECS_V12`` -- the meter-lag fix, owner
+    hardware A/B 2026-12-28) followed by the same ``specs_v11`` UI mods, stamp
+    ``V1.2``. Both refuse ``mods`` (no partial selection) and ``proof_zone``;
+    ``v11`` and ``v12`` are mutually exclusive. The neither-flag path is
     byte-identical to the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
@@ -205,6 +216,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
     """
     parent, out = Path(parent).resolve(), Path(out).resolve()
     _check_out(out, parent)
+    if v11 and v12:
+        raise ValueError('--v1.1 and --v1.2 are mutually exclusive')
     if v11:
         if mods is not None:
             raise ValueError('--v1.1 applies the full mod set (the five dnfw '
@@ -213,6 +226,14 @@ def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
         if proof_zone:
             raise ValueError('--v1.1 and --proof-zone are mutually exclusive')
         selected = v1_specs.SPECS + v11_specs.SPECS_V11
+    elif v12:
+        if mods is not None:
+            raise ValueError('--v1.2 applies the full V1.2 mod set (the four '
+                             'dnfw mods minus sendloop + the three UI mods); '
+                             '--mods must not be combined with it')
+        if proof_zone:
+            raise ValueError('--v1.2 and --proof-zone are mutually exclusive')
+        selected = v1_specs.SPECS_V12 + v11_specs.SPECS_V11
     else:
         selected = _select_mods(mods, proof_zone)
 
@@ -234,7 +255,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
             chunks.append((mod_id, code_va, blob))
 
     stamp_id = (b'PRF1' if proof_zone
-                else b'V1.1' if v11 else b'V1.0')
+                else b'V1.1' if v11 else b'V1.2' if v12 else b'V1.0')
     v1_image.stamp(image_buf, stamp_id)
 
     # Placement (rulings B1/B3): ONLY scan.plan; append past the parent
@@ -313,7 +334,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False) -> dict:
     # identity + computed fields.
     doc = copy.deepcopy(receipt)
     build_id = ('V1.0-PROOF' if proof_zone
-                else 'V1.1' if v11 else 'V1.0')
+                else 'V1.1' if v11 else 'V1.2' if v12 else 'V1.0')
     staged_sha = v1_image.sha(staged)
     expanded_sha = v1_image.sha(intended_bytes)
     if proof_zone:
@@ -397,9 +418,14 @@ def main(argv=None):
     parser.add_argument('--v1.1', dest='v11', action='store_true',
                         help='V1.1 build: the five dnfw mods + the three '
                              'UI mods (specs_v11), stamp V1.1')
+    parser.add_argument('--v1.2', dest='v12', action='store_true',
+                        help='V1.2 build: the four dnfw mods minus sendloop '
+                             '(the meter-lag fix, owner hardware A/B '
+                             '2026-12-28) + the three UI mods (specs_v11), '
+                             'stamp V1.2')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
-          v11=args.v11)
+          v11=args.v11, v12=args.v12)
 
 
 if __name__ == '__main__':

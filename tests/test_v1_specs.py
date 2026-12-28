@@ -50,6 +50,18 @@ class V1Specs(unittest.TestCase):
                 self.assertEqual(doc['os'], 'Digitone II 1.11')
                 self.assertEqual(doc['stock_length'], 3192192)
 
+    def test_specs_v12_drops_sendloop(self):
+        # V1.2 = V1.1 minus sendloop: the owner's hardware A/B of 2026-12-28
+        # pinned sendloop as the meter-lag regression cause; its removal
+        # fixed the lag. SPECS keeps sendloop so --target V1.0 stays
+        # reproducible.
+        self.assertEqual(v1_specs.SPECS_V12,
+            ('directjump', 'midiarp', 'reloadconfirm', 'lfolength'))
+        self.assertNotIn('sendloop', v1_specs.SPECS_V12)
+        for mod_id in v1_specs.SPECS_V12:
+            with self.subTest(mod_id=mod_id):
+                self.assertIsInstance(v1_specs.load(mod_id), dict)
+
     def test_sendloop_site_and_pinned_bytes(self):
         doc = v1_specs.load('sendloop')
         self.assertEqual(doc['site'], '0x400CF912')

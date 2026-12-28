@@ -12,6 +12,12 @@ from pathlib import Path
 
 SPECS_DIR = Path(__file__).resolve().parent/'specs'
 SPECS = ('sendloop', 'directjump', 'midiarp', 'reloadconfirm', 'lfolength')
+# The V1.2 selection drops sendloop: the owner's hardware A/B of 2026-12-28
+# (bisect image V1.1-nosendloop.syx, sha 9f4ad46b...) pinned sendloop as the
+# cause of the recorder/track meter-lag regression that appeared with V1.0;
+# removing it fixed the lag ("record meter is working fine"). SPECS keeps
+# sendloop so the historical --target V1.0 stays reproducible.
+SPECS_V12 = ('directjump', 'midiarp', 'reloadconfirm', 'lfolength')
 
 
 def _pins() -> dict:

@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.2",
+  "status": "rc",
+  "date": "2026-12-28",
+  "stable_baseline": "R028",
+  "previous_stable": "V1.1d",
+  "outputs": {
+    "main_sha256": "123cd58b65355ebfd1736f3e2a465a59a60ad1bfc554ebb7f91cf8f094a90a98",
+    "expanded_main_sha256": "6c61097226b85e25362ca95a721ad81c37eb43bc13b00ed008fd0394b22ec765",
+    "runtime_sha256": "a159a550126db26bed600bbf57866e1a7ae83b00e3bcc0d96bfdbda2c4f4c832",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "aafebb2a2a53e53993f75215a93a1238ceb6b9d82cd94c4fb0a3a817e0044cec",
+    "sysex_bytes": 2582176,
+    "sysex_name": "V1.2.syx"
+  },
+  "changes": [
+    "V1.2 = V1.1d minus sendloop -- the meter-lag fix. The owner's hardware A/B (2026-12-28) pinned sendloop as the cause of the recorder/track input meter lag+glitch regression present since V1.0 (R028 was ok): the bisect image V1.1-nosendloop.syx (sha256 9f4ad46b0d3b918b3444f1581b5e6df96de06dfd24d45228225834444b6844c2 -- V1.1d with exactly the 24-byte sendloop edit @0x400CF912 unapplied) was flashed and the owner reported 'record meter is working fine'. V1.2 removes sendloop from the release lineage: specs.SPECS_V12 (the four vendored mods minus sendloop; the spec file stays pinned in port/mods/specs/ so --target V1.0 remains reproducible), the stage's --v1.2 path, and the new build_v12 wrapper / --target V1.2. Traceability: the V1.2 expanded image differs from the hardware-confirmed bisect expanded image in EXACTLY ONE byte -- the build stamp's last byte ('V1.1' -> 'V1.2' @0x37FBAB; owner decision 2026-12-28: the V1.2 series carries a V1.2 stamp, the sha-only same-stamp convention applied within the V1.1x series only); wrapper, chunks, copier and placement are byte-identical. Inherited unchanged from V1.1d: the R028 stage-output base (six sampler Machines, SEM filter R023-R027, Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix), R028's unchanged DSP section 7 (ae315fc0...), the four carried vendored dnfw mods (directjump, midiarp, reloadconfirm, lfolength -- per-mod entries in releases/v1.0.json; blanket-confirmed on the V1.1a image by the owner 2026-12-19) and the three UI mods groupsep/uileds/sampfix (hardware-confirmed on V1.1a; edits byte-identical since; sampfix Fix A/B + the V1.1d counterbook per the V1.1d record). Meter-lag mechanism note: the root cause (the sendloop mod) was pinned by the bisect and removal is the fix; WHY the performance patch interferes with meter reads stays open research -- the emulator's instruction counts show sendloop makes the audio ISR ~9% CHEAPER, so the interference is a hardware-only effect (bus/DDR timing is invisible to instruction counting). Not a blocker for the removal.",
+    {
+      "id": "sendloop",
+      "summary": "REMOVED in V1.2. Was: the DSP frame-send copy loop rewritten in place (4 instructions per frame word instead of 7; one 24-byte edit at 0x400CF912; no copier, no chunks), introduced in V1.0 as a performance patch. Presenting from V1.0 onward it was the cause of the recorder/track input meter lag+glitch regression (R028 was ok). Owner hardware A/B 2026-12-28: bisect image V1.1-nosendloop.syx (9f4ad46b..., V1.1d minus this one edit) -> 'record meter is working fine'. The spec stays in port/mods/specs/ (pin unchanged) so --target V1.0 remains reproducible; the release lineage (specs.SPECS_V12 / stage --v1.2) no longer applies it.",
+      "emulator_status": "verified (tests/test_v12_stage.py: the sendloop site 0x400CF912 is STOCK (24 B) in the built expanded image, chunk_map/copier placement identical to V1.1, stamp b'V1.2' unique; tests/test_v12_build.py + tests/test_v1_specs.py SPECS_V12; suite 181 passed + 50 subtests).",
+      "hardware_status": "removal hardware-confirmed (owner 2026-12-28, bisect A/B: 'record meter is working fine' on V1.1-nosendloop.syx 9f4ad46b...; V1.2 = that image + one stamp byte). The V1.2-stamped syx itself awaits the owner's flash confirmation (rc)."
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [
+      "Bisect A/B (2026-12-28): V1.1-nosendloop.syx (sha256 9f4ad46b0d3b918b3444f1581b5e6df96de06dfd24d45228225834444b6844c2; V1.1d minus the 24-byte sendloop edit) flashed by the owner; the meter-lag regression present since V1.0 was cleared -- 'record meter is working fine'. This is the root-cause pin for the V1.2 fix.",
+      "V1.2 itself (V1.2.syx, aafebb2a...): pending the owner's flash confirmation (rc). Functionally identical to the confirmed bisect image: the expanded diff is exactly one byte (build stamp 'V1.1'->'V1.2' @0x37FBAB); wrapper byte-identical.",
+      "Inherited confirmations (carry over unchanged from V1.1d): V1.1a blanket 2026-12-19 (the four carried vendored mods directjump/midiarp/reloadconfirm/lfolength + groupsep/uileds, byte-identical since); V1.1d 2026-12-28 (sampfix Fix A + Fix B + the counterbook, byte-identical)."
+    ],
+    "offline_checked": [
+      "V1.2 spec chain: specs.SPECS_V12 (the four vendored mods, pins unchanged in port/mods/specs/SOURCE.json) + specs_v11.SPECS_V11 (groupsep/uileds/sampfix, pins unchanged). The stage's --v1.2 path refuses --mods/--proof-zone and is mutually exclusive with --v1.1 (tests/test_v12_stage.py, tests/test_v12_build.py); the v11/v10 paths are untouched (V1.1d/V1.0 reproducibility preserved).",
+      "Placement unchanged from V1.1: chunk_map (directjump/lfolength/midiarp/reloadconfirm at the same src/dst VAs) + copier + bootstrap jmp identical -- sendloop was edit-only and contributed no chunk (receipt-verified; test-asserted in tests/test_v12_stage.py).",
+      "Traceability diff: the V1.2 expanded image (6c610972...) differs from the hardware-confirmed bisect expanded image (V1.1-nosendloop, same R028 parent 5c3ddd55...) in exactly ONE byte @0x37FBAB (the stamp); the 80-B entry wrapper is byte-identical; the sendloop site is stock in both.",
+      "DSP provenance: V1.2 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256).",
+      "Clean reproducibility gate: python3 build.py --target V1.2 reproduces V1.2's delivered syx byte-identically (aafebb2a...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.2 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the V1.2 tree: 181 passed + 50 subtests (pytest tests/ tools/; new test_v12_stage [real R028 parent] / test_v12_build / the SPECS_V12 assertion; the V1.0/V1.1 suites carried over unchanged and green).",
+      "Emulator boot check: the EMULATORONLY twin (the canonical two-patch recipe @0x2DF800/0x2DF88C -- NEVER flashed) boots to the main screen + 60 clean frames on the pinned emulator; packaging roundtrip: the extracted section 3 equals the staged bytes and section 7 == ae315fc0...."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-28",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.2`) reproduces V1.2's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v12.py chains the gate-configured R028 build (official inputs) into the V1.2 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.2: the four vendored mods minus sendloop plus groupsep/uileds/sampfix), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. The V1.0 target stays reproducible with sendloop (releases/v1.0.json + specs.SPECS untouched). The default target remains V1.1 until the owner hardware-confirms V1.2; the switch is its own commit (the 0b959f8 pattern). Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1/V1.2 browser parity is not supported."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped: with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock), because the midiarp hook converts a PLAY-step trig on a MIDI-masked track while stock's PLAY-step DSP quirk also voices the note. Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Re-verified identical in V1.1: the 29-case regression is 27/29 build-side with the run-8 signature (record section 5; ruling B8 stands). Everything from the second trig onward is stock-identical; not a porting corruption. V1.1d ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item.",
+    "ISR margin UNMEASURED: DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7; inherited). No ship claim covers ISR headroom until the hardware reading (trial list: DTCN2 stamps at hook entry/exit and before the frame ISR's RTE, max/average, frame headroom).",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, V1.0 record sections 2.3/8.8.8; inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path.",
+    "Chunk-zone clobber proof is a hardware item: V1.0 covered 0x46790000-0x467EFFFF; V1.1d places four extents in that zone (directjump 0x46790000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; 4-extent copier table, 112 B). The V1.1a-era fifth extent (dt2icons, 0x467a0000) was dropped 2026-12-19 and removed from the tree 2026-12-28. The emulator shows the zones intact through play (V1.0 record section 8.7; V1.1a regression with zero fault-watch hits) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump): the old pattern's arp stops at the jump - documented actual behavior (V1.0 record section 8.7; inherited). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves remains deferred: its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe. V1.1d ships groupsep/uileds/sampfix; lfowaves is not among them.",
+    "The emulator's rendered-frame path (cfkit main-screen) crashes on every R028-lineage image (V1.1 record section 4.3: ruled emulator-vs-hardware divergence), so rendered UI checks could not run as committed emulator gates; the rendered contracts (two separators, magenta arrow LEDs, the opened SAMP context layer) are hardware-confirmed instead -- by the owner on the flashed V1.1d, 2026-12-28.",
+    "USB audio is untested on V1.1d (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "V1.1d",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}
