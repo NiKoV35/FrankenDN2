@@ -27,6 +27,14 @@ midiarp, reloadconfirm, lfolength) and the groupsep / uileds / sampfix UI
 mods, hardware-confirmed by the owner on 2026-12-28. R012 remains the stable
 target.
 
+**V1.2 (rc) is available:** V1.1d minus sendloop — the fix for the
+recorder/track meter lag+glitch regression present since V1.0 (root cause
+pinned by the owner's hardware bisect, 2026-12-28). `python3 build.py
+--target V1.2` builds it, gated against `releases/v1.2.json`; its
+owner-executed verification protocol is the
+[V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md). Pending
+the owner's flash confirmation, V1.1d remains the default target.
+
 > [!IMPORTANT]
 > **USB audio is untested on the candidates.** It was reported broken on the unpublished
 > R023/R024 SEM builds, which overloaded the DSP. R025 changed the DSP to avoid
