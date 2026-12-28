@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the V1.1 release (default) from two official OS files, or reproduce an earlier release."""
+"""Build the V1.2 release (default) from two official OS files, or reproduce an earlier release."""
 import argparse
 import hashlib
 import importlib.util
@@ -139,8 +139,8 @@ def main():
     for name in ('dn2', 'dt2', 'out'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--sample-bank', type=Path, help='Required only to reproduce historical targets')
-    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028', 'V1.0', 'V1.1', 'V1.2'), default='V1.1',
-                        help='V1.1 (default: the hardware-confirmed release, gated against releases/v1.1d.json), V1.2 (rc: V1.1d minus sendloop -- the meter-lag fix, gated against releases/v1.2.json) or R028/R012/R013/R014/R020/R022/R027 from two OS files; historical R011/T1E2/R003/R008')
+    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028', 'V1.0', 'V1.1', 'V1.2'), default='V1.2',
+                        help='V1.2 (default: the hardware-confirmed release -- V1.1d minus sendloop, the meter-lag fix -- gated against releases/v1.2.json), V1.1 (the hardware-confirmed predecessor, gated against releases/v1.1d.json) or R028/R012/R013/R014/R020/R022/R027 from two OS files; historical R011/T1E2/R003/R008')
     parser.add_argument('--toolchain', type=Path, default=ROOT/'.toolchain/paths.json')
     parser.add_argument('--work', type=Path, help='Fresh directory outside the source tree; default: system temporary directory')
     args = parser.parse_args()

@@ -14,26 +14,26 @@ audio for Digitone II—alongside its stock synth Machines.**
 Play stereo samples chromatically, stretch and slice loops, record the main mix,
 and send individual tracks and effect returns to your DAW.
 
-**V1.1d is the current hardware-confirmed release and the default build
-target** — `python3 build.py` (with your official OS files) builds it and
-gates it against `releases/v1.1d.json`. It carries the R028 base — R027's
-**SEM filter** (a seventh filter type based on Faust's Oberheim state-variable
-model, sweeping low-pass → notch → high-pass with band-pass at TYPE 127, with
-its computed response and LP · NOTCH · HP icons on the FILTER page
-([SEM filter guide](docs/sem-filter.md)), a browser-open popup fix,
+**V1.2 is the current release and the default build target** — `python3
+build.py` (with your official OS files) builds it and gates it against
+`releases/v1.2.json`. V1.2 = V1.1d minus sendloop — the fix for the
+recorder/track meter lag+glitch regression present since V1.0 (root cause
+pinned by the owner's hardware bisect, 2026-12-28; hardware-confirmed the
+same day). Its owner-executed verification protocol is the
+[V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md).
+
+**V1.1d is the hardware-confirmed predecessor** (owner: "everything seems
+fixed and working", 2026-12-28) — `python3 build.py --target V1.1`
+reproduces it, gated against `releases/v1.1d.json`. It carries the R028 base
+— R027's **SEM filter** (a seventh filter type based on Faust's Oberheim
+state-variable model, sweeping low-pass → notch → high-pass with band-pass at
+TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER
+page ([SEM filter guide](docs/sem-filter.md)), a browser-open popup fix,
 sample-Machine parameter persistence across Machine switches, and a +12 dB
 default sample playback gain) — plus the vendored mods (sendloop, directjump,
 midiarp, reloadconfirm, lfolength) and the groupsep / uileds / sampfix UI
-mods, hardware-confirmed by the owner on 2026-12-28. R012 remains the stable
+mods. V1.2 inherits all of that except sendloop. R012 remains the stable
 target.
-
-**V1.2 (rc) is available:** V1.1d minus sendloop — the fix for the
-recorder/track meter lag+glitch regression present since V1.0 (root cause
-pinned by the owner's hardware bisect, 2026-12-28). `python3 build.py
---target V1.2` builds it, gated against `releases/v1.2.json`; its
-owner-executed verification protocol is the
-[V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md). Pending
-the owner's flash confirmation, V1.1d remains the default target.
 
 > [!IMPORTANT]
 > **USB audio is untested on the candidates.** It was reported broken on the unpublished
@@ -372,12 +372,14 @@ change the input files.
 ```sh
 python port/tools/bootstrap.py --prefix .toolchain --jobs 4
 python build.py \
+  --target R028 \
   --dn2 /path/to/Digitone_II_OS1.11.syx \
   --dt2 /path/to/Digitakt_II_OS1.16.syx \
   --out /private/builds/R028.syx
 ```
 
-`R028` is the default target, so `--target` can be omitted. The output must be
+`--target R028` selects this release; the default target (omitted) is the
+current release, V1.2. The output must be
 **outside this repository**. Existing outputs are never overwritten. Intermediate
 firmware and diagnostic logs stay in the private temporary directory printed by
 the builder. Nothing is flashed automatically.

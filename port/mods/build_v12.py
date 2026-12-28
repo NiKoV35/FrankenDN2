@@ -18,8 +18,8 @@ and never touches the R0xx stage scripts or ``port/public-bank/build.py``
 (the only ``build.py`` change is the two-spot ``--target V1.2`` delegation
 that loads this module).
 
-V1.1d remains the default target until the owner hardware-confirms V1.2; the
-default switch is its own commit (the 0b959f8 pattern).
+V1.2 became the default --target on the owner's hardware confirmation
+(2026-12-28; the switch is its own commit, the 0b959f8 pattern).
 
 Invoked from ``build.py --target V1.2``; ``build(args)`` returns the path
 of the copied syx. Stdlib only.
