@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.3",
+  "status": "rc",
+  "date": "2026-12-29",
+  "stable_baseline": "R028",
+  "previous_stable": "V1.2",
+  "outputs": {
+    "main_sha256": "48c10b9c5b19c3df26114485898743b972570a8dd8406108d62c59ffbb4b6959",
+    "expanded_main_sha256": "f5fdd1c51d9d9885698f935ed0169369cc2733ef16b1717564526d76e62b7054",
+    "runtime_sha256": "96fc209729151b1e36a64ce73a2bda182c5ea19f867efef060bd2f3bb59ab54d",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "6ee31b812cac0ba8d6277411b16fc21fa9ae406d35754ac7b755bf1aa49e34f8",
+    "sysex_bytes": 2585120,
+    "sysex_name": "V1.3.syx"
+  },
+  "changes": [
+    "V1.3 = V1.2 + the sysmeter -- the one ColdFire-side mod (no DSP-side work: section 7 is the R028 DSP, ae315fc0..., unchanged). The sysmeter is the port of dn2-wishes' SYSTEM METER (csrc/meter, an OS 1.12 fork; the method lineage irpina/digihealth sysinfo.s -> dn2mk2 usbprobe, GPL-2.0-or-later, used under GPL-3.0-or-later within this AGPL-3.0-or-later project) in the CPU+RAM scope the owner set 2026-12-28: no DSP row, no NOTE/CUT/FX bottom line, no title-bar load labels, no mixer/quiet. The owner's hotkey replaces dn2-wishes' TEMPO gestures: a 2-second hold on VOICE opens the meter as an overlay (FRAMES-based timing at 1500 Hz, 3000 frames), NO closes it, a page key closes it and goes on to stock, PLAY/STOP pass, every other key and knob item is dropped while it is up (a dropped key's repeats and release go with it); off after every power-on. Two 16-px bands under the title bar: CPU (load percent over the last half second, 3 s peak tick) and RAM (the main buddy heap's used share, walked under the heap lock, fault-tolerant). Drawing is the v0.22 canvas route (hardware-proven on 1.11): the poll hook marks the screen dirty, stock redraws the page into its canvas, the box is painted whole onto it -- no FB_BACK/GLASS, no partial updates. The design fact that shaped the port (verified 2026-12-29 against the r028-p2 projection, == releases/r028.json's reviewed expanded output a91fcb8d... == the hardware-confirmed V1.2 parent): the R-chain baseline already contains the dn2-wishes CPU-accounting algorithm re-anchored to 1.11 -- the context switch credits the idle task's parked time (@0x40000438), the ISR exit accounts the ISR's time and ticks FRAMES (@0x40027B82), the ISR entry stamps t_in (@0x40025E3E) -- so the meter READS those proven counters instead of installing hooks of its own: three sites (POLL @0x4002E464 chained through the baseline's redraw-request wrapper @0x47A53F2C, SCREEN @0x4002E4CA, UI_POP @0x4002F17E) and 17 guards pinning the parent's machinery, the three accounting sites among them (a parent without them refuses). Two known CPU-figure biases, on the owner's trial list: the baseline's ISR correction is 'ISR time while the idle task is current' (idle2 @0x402CF8A0) rather than dn2-wishes' interval-flag-gated isr_in_idle; and the baseline credits no time to the prio-2 file worker (dn2-wishes does), so LOAD/SAVE time reads as load. Known emulator limitation: DTCN0 (0xFC07000C, DMA timer 0) reads 0 in the pinned emulator (probed 2026-12-29), so every DTCN0-derived counter stays 0 there and the CPU row shows '--' under the emulator -- the CPU figure is a hardware-trial item (switches/FRAMES do advance under the emulator: count == dFRAMES exactly, 1200/1200 and 604/604). The chunk is 0x467A0000 -- the free 64 K slot (V1.2 uses 0x4679/0x467B/0x467D/0x467E) -- a 3000 B blob with a 256 B zeroed state block (MTR1 magic, belt-and-braces) and the 5-extent copier (124 B). Stamp b'V1.3' = 56312e33 @0x4037ffa8. Traceability vs the hardware-confirmed V1.2 expanded image: the build stamp; the appended chunk region (the sysmeter extent inserted, lfolength/midiarp/reloadconfirm's staged src VAs shifted to make room -- their chunk-RAM dst VAs and blob bytes unchanged); and the copier (112 -> 124 B, five extents). Every stock-site edit is byte-identical to V1.2 (the same seven mods' edits at the same VAs).",
+    {
+      "id": "sysmeter",
+      "summary": "The dn2-wishes SYSTEM METER port (CPU+RAM scope, owner decision 2026-12-28): two bands under the title bar -- CPU (load percent over the last half second, 3 s peak tick; reads the R-chain baseline's own idle/ISR accounting counters -- the R028 parent already carries the dn2-wishes algorithm re-anchored to 1.11, verified 2026-12-29 against the a91fcb8d... projection) and RAM (the main buddy heap's used share, walked under the heap lock as digihealth walks it, fault-tolerant). The owner's hotkey: a 2 s VOICE hold opens the meter as an overlay, NO closes it, page keys close and go on to stock, PLAY/STOP pass, every other key and knob item is dropped while it is up; off after every power-on. Three hook sites (POLL chained through the baseline's redraw wrapper, SCREEN, UI_POP), 17 guards, a 3000 B blob at 0x467A0000 (the free 64 K slot), a 256 B zeroed state block with the MTR1 magic. C source: port/mods/src/sysmeter/meter.c, built by port/mods/src/sysmeter/build.py through the vendored dnfw.patch.cbuild (m68k-linux-gnu-gcc -mcpu=5475 -Os; blob objdump round-trip verified with BOTH decoders). The DSP row, the NOTE/CUT/FX bottom line, the title-bar load labels, mixer and quiet are deferred (owner: CPU+RAM only; the band machinery is extensible for a future DSP release).",
+      "emulator_status": "verified to the emulator's limit (2026-12-29): tests/test_v13_stage.py (real R028 parent: 8-mod order, 5-extent chunk map with sysmeter at 0x467A0000, copier + bootstrap jmp retarget, stamp uniqueness, every edit landed, determinism, flipped-guard refusal; sysmeter-specific -- the three baseline accounting sites are guards and never edits, the POLL edit's stock is the baseline's wrapper jsr, the MTR1 state block is 256 zero bytes in the blob, the blob round-trips under both objdump decoders via build.py --check), tests/test_v13_specs.py, tests/test_v13_build.py; full suite 211 passed + 50 subtests. Emulator runtime checks (pinned digikit, EMULATORONLY twin 8b94130b...): the key-driven state machine is 74/74 PASS (check_sysmeter.py -- VOICE tap passthrough + 3000-frame hold -> open, post-hold release+repeat swallow, the whole YES burst dropped while up with the meter staying open, NO -> close, page-key -> close+pass, PLAY/STOP pass, re-arm after close; heap walk clean under the emulator's RAM, total 0x200000 units = 32 MB, fault-tolerant; draw-call counting; the CPU row stays '--' because DTCN0 reads 0). The ISR-budget check (check_isr_budget.py; control = the V1.2 twin, V1.3 minus sysmeter; the meter-open window compared gesture-matched on fresh boots) is IDENTICAL on every per-frame ISR/forced-instruction key for stopped, played and meter-open -- the sysmeter adds nothing to the audio path, open or closed. The baseline's counters advance under the emulator (switches/FRAMES; count == dFRAMES exactly) but DTCN0 reads 0, so the CPU row shows '--' there -- the CPU figure is a hardware-trial item.",
+      "hardware_status": "pending the owner's trial (V1.3 is an rc; recovery image V1.2 aafebb2a...)"
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [],
+    "offline_checked": [
+      "V1.3 spec chain: specs.SPECS_V12 (the four vendored mods, pins unchanged in port/mods/specs/SOURCE.json) + specs_v11.SPECS_V11 (groupsep/uileds/sampfix, pins unchanged) + specs_v13.SPECS_V13 (sysmeter, pinned in specs_v13/SOURCE.json at generation; every site and guard byte re-verified against the R028 expanded projection a91fcb8d... at generation time). The stage's --v1.3 path refuses --mods/--proof-zone and is mutually exclusive with --v1.1/--v1.2 (tests/test_v13_stage.py, tests/test_v13_build.py); the v10/v11/v12 paths are untouched (V1.0/V1.1/V1.2 reproducibility preserved).",
+      "Placement: the 5-extent chunk map (directjump 0x46790000, sysmeter 0x467a0000 -- the free slot --, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000), the 124 B copier at the parent image end 0x403aa3c0 and the bootstrap jmp retarget (ruling B2) are receipt-verified and test-asserted (tests/test_v13_stage.py).",
+      "DSP provenance: V1.3 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256); V1.3 has no DSP-side work.",
+      "Clean reproducibility gate: python3 build.py --target V1.3 reproduces V1.3's delivered syx byte-identically (6ee31b81...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.3 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the V1.3 tree: 211 passed + 50 subtests (pytest tests/ tools/; new test_v13_stage [real R028 parent] / test_v13_specs / test_v13_build; the V1.0/V1.1/V1.2 suites carried over unchanged and green).",
+      "Emulator checks (pinned digikit 6f812e994, -I): the EMULATORONLY twin (8b94130b22f7383085bbe4ffc8855d87c2521415e05e2c93a593298eba604a98, the canonical two-patch recipe @0x2DF800/0x2DF88C -- NEVER flashed) boots to the main screen. The key-driven state machine is 74/74 PASS (check_sysmeter.py): VOICE tap passthrough + 3000-frame hold -> open, post-hold release+repeat swallow (the whole YES burst dropped while up, meter stays open), NO -> close, page keys -> close+pass, PLAY/STOP pass, re-arm after close; the heap walk is clean (total 32 MB, fault-tolerant); draw-call counting holds. The ISR-budget check (check_isr_budget.py; control = the V1.2 twin, V1.3 minus sysmeter; the meter-open window compared gesture-matched on fresh boots after probe_meterup_delta.py root-caused the first run's warm-vs-cold + wrong-control artifact) is IDENTICAL on every per-frame ISR/forced-instruction key for stopped, played and meter-open -- the sysmeter adds nothing to the audio path, open or closed. The rendered box itself and the CPU figure are hardware trial items (the emulator's rendered-frame path crashes on every R028-lineage image -- ruling 4.3; DTCN0 reads 0 so the CPU row shows '--'). Packaging roundtrip: the extracted section 3 equals the staged bytes (48c10b9c...) and section 7 == ae315fc0...."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-29",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.3`) reproduces V1.3's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v13.py chains the gate-configured R028 build (official inputs) into the V1.3 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.3: the four vendored mods minus sendloop plus groupsep/uileds/sampfix plus the sysmeter), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. The sysmeter blob is rebuilt deterministically from port/mods/src/sysmeter/meter.c by the vendored dnfw.patch.cbuild at generation time (both-decoder objdump round-trip; build.py --check re-verifies the committed spec byte-for-byte). The V1.0/V1.1/V1.2 targets stay reproducible (releases/v1.0.json / v1.1d.json / v1.2.json + their spec sets untouched). The default --target stays V1.2 until the owner hardware-confirms V1.3 (the switch is its own commit, the cdc99e1 pattern). Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1/V1.2/V1.3 browser parity is not supported."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "The sysmeter's CPU row shows '--' under the emulator and is a hardware-trial item: DTCN0 (0xFC07000C, DMA timer 0's counter) reads 0 in the pinned emulator (probed 2026-12-29, measure-results/counters-ctrl-r028.json), so every DTCN0-derived counter -- the baseline's idle/ISR accounting the CPU figure reads -- stays 0 there. switches/FRAMES do advance under the emulator (count == dFRAMES exactly: 1200/1200 stopped, 604/604 played), so the hook machinery is live; only the tick source is emulator-dead.",
+    "Two documented CPU-figure biases (owner trial list): (1) the baseline's ISR correction is 'ISR time while the idle task is current' (idle2 @0x402CF8A0, CUR_TCB==IDLE at ISR exit) rather than dn2-wishes' interval-flag-gated isr_in_idle; (2) the baseline credits no time to the prio-2 file worker (dn2-wishes' mtr_switch does), so LOAD/SAVE/INIT-NEW time reads as load -- the figure reads slightly high during project file work. Neither is fixable without re-hooking the baseline's accounting sites, which V1.3 deliberately does not touch (the guards pin them instead).",
+    "The meter's rendered output is confirmable on hardware only (ruling 4.3, inherited: the emulator's rendered-frame path crashes on every R028-lineage image): the box layout, the 2 s VOICE-hold feel, the NO/page-key exits and the keys-while-up policy are hardware trial items. The key state machine, the heap walk and the draw-call counts are emulator-verified (see the V1.3 record).",
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped: with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock), because the midiarp hook converts a PLAY-step trig on a MIDI-masked track while stock's PLAY-step DSP quirk also voices the note. Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Re-verified identical in V1.1: the 29-case regression is 27/29 build-side with the run-8 signature (record section 5; ruling B8 stands). Everything from the second trig onward is stock-identical; not a porting corruption. V1.3 ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item.",
+    "ISR margin UNMEASURED: DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7; inherited). No ship claim covers ISR headroom until the hardware reading (trial list: DTCN2 stamps at hook entry/exit and before the frame ISR's RTE, max/average, frame headroom).",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, V1.0 record sections 2.3/8.8.8; inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path.",
+    "Chunk-zone clobber proof is a hardware item: V1.0 covered 0x46790000-0x467EFFFF; V1.3 places five extents in that zone (directjump 0x46790000, sysmeter 0x467a0000 -- the free slot since the V1.1a-era dt2icons extent was dropped --, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; 5-extent copier table, 124 B). The emulator shows the zones intact through play (V1.0 record section 8.7; V1.1a regression with zero fault-watch hits) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump): the old pattern's arp stops at the jump - documented actual behavior (V1.0 record section 8.7; inherited). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves remains deferred: its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe. V1.1d+ ships groupsep/uileds/sampfix; lfowaves is not among them.",
+    "USB audio is untested on V1.1d/V1.2 (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "V1.2",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}

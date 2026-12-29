@@ -49,8 +49,13 @@ V1.0.
 ``--v1.2`` builds V1.2 = the four dnfw mods MINUS sendloop (``specs.SPECS_V12``:
 the owner's hardware A/B of 2026-12-28 pinned sendloop as the meter-lag
 regression cause; its removal fixed the lag) followed by the same ``specs_v11``
-UI mods, stamp ``V1.2``. ``--mods``/``--proof-zone`` are refused under
-``--v1.2`` and ``--v1.1``/``--v1.2`` are mutually exclusive.
+UI mods, stamp ``V1.2``.
+
+``--v1.3`` builds V1.3 = the V1.2 set followed by the ``specs_v13`` sysmeter
+(the dn2-wishes SYSTEM METER port, CPU+RAM scope; owner hotkey: a 2 s VOICE
+hold opens it, NO closes it), stamp ``V1.3``. ``--mods``/``--proof-zone`` are
+refused under ``--v1.3``; ``--v1.1``/``--v1.2``/``--v1.3`` are pairwise
+mutually exclusive.
 
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
@@ -82,6 +87,7 @@ import image as v1_image  # noqa: E402
 import scan as v1_scan  # noqa: E402
 import specs as v1_specs  # noqa: E402
 import specs_v11 as v11_specs  # noqa: E402
+import specs_v13 as v13_specs  # noqa: E402
 
 BASE = v1_image.BASE
 CUT = v1_image.CUT
@@ -199,25 +205,30 @@ def reexpand(staged: bytes) -> bytes:
 
 
 def build(parent, out, mods=None, proof_zone=False, v11=False,
-          v12=False) -> dict:
-    """Build the V1.0 (or V1.1, or V1.2) image from the R028 parent; write to
-    ``out``.
+          v12=False, v13=False) -> dict:
+    """Build the V1.0 (or V1.1, V1.2, or V1.3) image from the R028 parent;
+    write to ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
     ``specs_v11`` UI mods, stamp ``V1.1``. ``v12=True`` builds V1.2: the four
     dnfw mods minus sendloop (``specs.SPECS_V12`` -- the meter-lag fix, owner
     hardware A/B 2026-12-28) followed by the same ``specs_v11`` UI mods, stamp
-    ``V1.2``. Both refuse ``mods`` (no partial selection) and ``proof_zone``;
-    ``v11`` and ``v12`` are mutually exclusive. The neither-flag path is
-    byte-identical to the V1.0 stage.
+    ``V1.2``. ``v13=True`` builds V1.3: the V1.2 set followed by the
+    ``specs_v13`` sysmeter (the dn2-wishes SYSTEM METER port, CPU+RAM scope,
+    owner hotkey: 2 s VOICE hold opens, NO closes), stamp ``V1.3``. All three
+    refuse ``mods`` (no partial selection) and ``proof_zone``; the flags are
+    pairwise mutually exclusive. The neither-flag path is byte-identical to
+    the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
     anything is written to ``out``.
     """
     parent, out = Path(parent).resolve(), Path(out).resolve()
     _check_out(out, parent)
-    if v11 and v12:
-        raise ValueError('--v1.1 and --v1.2 are mutually exclusive')
+    flags = [name for name, on in (('--v1.1', v11), ('--v1.2', v12),
+                                   ('--v1.3', v13)) if on]
+    if len(flags) > 1:
+        raise ValueError(f'{flags} are mutually exclusive')
     if v11:
         if mods is not None:
             raise ValueError('--v1.1 applies the full mod set (the five dnfw '
@@ -234,6 +245,15 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
         if proof_zone:
             raise ValueError('--v1.2 and --proof-zone are mutually exclusive')
         selected = v1_specs.SPECS_V12 + v11_specs.SPECS_V11
+    elif v13:
+        if mods is not None:
+            raise ValueError('--v1.3 applies the full V1.3 mod set (the V1.2 '
+                             'set + the sysmeter); --mods must not be '
+                             'combined with it')
+        if proof_zone:
+            raise ValueError('--v1.3 and --proof-zone are mutually exclusive')
+        selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
+                    + v13_specs.SPECS_V13)
     else:
         selected = _select_mods(mods, proof_zone)
 
@@ -245,7 +265,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     mods_applied = []
     chunks = []  # (mod_id, chunk RAM VA, blob) for specs carrying `code`
     for mod_id in selected:
-        spec = (v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
+        spec = (v13_specs.load(mod_id) if mod_id in v13_specs.SPECS_V13
+                else v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
                 else v1_specs.load(mod_id))
         v1_apply.apply(image_buf, spec, mod_id)
         mods_applied.append({'id': mod_id, 'edits': spec['edits'],
@@ -255,7 +276,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
             chunks.append((mod_id, code_va, blob))
 
     stamp_id = (b'PRF1' if proof_zone
-                else b'V1.1' if v11 else b'V1.2' if v12 else b'V1.0')
+                else b'V1.1' if v11 else b'V1.2' if v12
+                else b'V1.3' if v13 else b'V1.0')
     v1_image.stamp(image_buf, stamp_id)
 
     # Placement (rulings B1/B3): ONLY scan.plan; append past the parent
@@ -334,7 +356,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     # identity + computed fields.
     doc = copy.deepcopy(receipt)
     build_id = ('V1.0-PROOF' if proof_zone
-                else 'V1.1' if v11 else 'V1.2' if v12 else 'V1.0')
+                else 'V1.1' if v11 else 'V1.2' if v12
+                else 'V1.3' if v13 else 'V1.0')
     staged_sha = v1_image.sha(staged)
     expanded_sha = v1_image.sha(intended_bytes)
     if proof_zone:
@@ -423,9 +446,13 @@ def main(argv=None):
                              '(the meter-lag fix, owner hardware A/B '
                              '2026-12-28) + the three UI mods (specs_v11), '
                              'stamp V1.2')
+    parser.add_argument('--v1.3', dest='v13', action='store_true',
+                        help='V1.3 build: the V1.2 set + the sysmeter '
+                             '(specs_v13, the dn2-wishes SYSTEM METER port, '
+                             'CPU+RAM scope), stamp V1.3')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
-          v11=args.v11, v12=args.v12)
+          v11=args.v11, v12=args.v12, v13=args.v13)
 
 
 if __name__ == '__main__':
