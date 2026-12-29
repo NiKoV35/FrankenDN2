@@ -22,6 +22,18 @@ pinned by the owner's hardware bisect, 2026-12-28; hardware-confirmed the
 same day). Its owner-executed verification protocol is the
 [V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md).
 
+**V1.3 is the rc candidate — V1.2 plus the sysmeter**, pending the owner's
+hardware trial (`python3 build.py --target V1.3`, gated against
+`releases/v1.3.json`). The sysmeter is the port of dn2-wishes' SYSTEM METER
+(CPU+RAM scope): a 2-second hold on **VOICE** opens a CPU/RAM overlay, **NO**
+closes it, a page key closes it and goes on to stock, PLAY/STOP pass, every
+other key and knob item is dropped while it is up; off after every power-on.
+It reads the R-chain baseline's own CPU-accounting counters (no new hooks on
+the audio path — the ISR budget is unchanged, open or closed). V1.2 remains
+the default build target until V1.3 is hardware-confirmed (the switch is its
+own commit). Its owner-executed verification protocol is the
+[V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
+
 **V1.1d is the hardware-confirmed predecessor** (owner: "everything seems
 fixed and working", 2026-12-28) — `python3 build.py --target V1.1`
 reproduces it, gated against `releases/v1.1d.json`. It carries the R028 base
