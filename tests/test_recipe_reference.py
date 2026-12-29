@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import random
 import unittest
 from pathlib import Path
 
@@ -24,6 +25,11 @@ _SPEC = importlib.util.spec_from_file_location('recipe_reference',
                                                ROOT / 'tools/recipe_reference.py')
 REFERENCE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(REFERENCE)
+
+# Loading the module has already put the vendored dnfw on sys.path (the
+# port/mods/image.py pattern); its packer is the tail-codec cross-check --
+# web/firmware-codec.js documents aplibpack as the mirror's source.
+from dnfw.container.section import compress as _dnfw_compress  # noqa: E402
 
 
 INPUT = bytes([10, 20, 30, 40])
@@ -113,6 +119,39 @@ class ReferenceSyntheticTests(unittest.TestCase):
             'kind': 'literal', 'bytes': 2, 'value': '141e'}
         with self.assertRaisesRegex(ValueError, 'Unsupported recipe operation'):
             REFERENCE.reconstruct(recipe, decoded_fixture())
+
+
+class SyntheticTailCodecTests(unittest.TestCase):
+    """Ungated: the tail codec's only committed gate must not need firmware.
+
+    ``_compress_main_tail`` must stay byte-identical to the vendored dnfw
+    packer (``web/firmware-codec.js`` documents ``aplibpack`` as its source)
+    on inputs that exercise the literal, match, ``offset == last`` reuse and
+    long-base (``base > 3`` gamma) branches -- so a future edit to the bit
+    layout, the cost model or the hash chain fails here, on any machine.
+    """
+
+    CUT = 3124052  # 0x402FAF54 - 0x40000400, the shared tail cutoff
+
+    def _assert_matches_dnfw(self, blob):
+        self.assertEqual(REFERENCE._compress_main_tail(blob),
+                         _dnfw_compress(3, 0x402FAF54, blob).stored)
+
+    def test_long_zero_run(self):
+        # One literal, then offset==last reuse with base > 3 (gamma path),
+        # and base <= 3 short matches as the run's cap shrinks at the end.
+        self._assert_matches_dnfw(bytes(8192))
+
+    def test_incompressible_random(self):
+        # Fixed seed: deterministic literals plus the few short matches.
+        self._assert_matches_dnfw(random.Random(20261229).randbytes(32768))
+
+    def test_mixed_pattern(self):
+        # Repeated 256-byte pattern (matches), a zero run (reuse), then a
+        # pseudo-random tail (literals) and the transitions between them.
+        blob = (bytes(range(256)) * 32 + bytes(4096)
+                + random.Random(1234567).randbytes(4096))
+        self._assert_matches_dnfw(blob)
 
 
 WORKSPACE = Path(os.environ.get('DN2_WORKSPACE', '/Users/nikov/IA'))
