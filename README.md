@@ -14,29 +14,29 @@ audio for Digitone II—alongside its stock synth Machines.**
 Play stereo samples chromatically, stretch and slice loops, record the main mix,
 and send individual tracks and effect returns to your DAW.
 
-**V1.2 is the current release and the default build target** — `python3
+**V1.3 is the current release and the default build target** — `python3
 build.py` (with your official OS files) builds it and gates it against
+`releases/v1.3.json`. V1.3 = V1.2 plus the sysmeter — the port of
+dn2-wishes' SYSTEM METER (CPU+RAM scope): a 2-second hold on **VOICE** opens
+a CPU/RAM overlay, **NO** closes it, a page key closes it and goes on to
+stock, PLAY/STOP pass, every other key and knob item is dropped while it is
+up; off after every power-on. It reads the R-chain baseline's own
+CPU-accounting counters (no new hooks on the audio path — the ISR budget is
+unchanged, open or closed). Hardware-confirmed 2026-12-29 (owner: "Flash is
+confirmed on hardware and working fine"). Its owner-executed verification
+protocol is the [V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
+
+**V1.2 is the hardware-confirmed predecessor** (owner: "flashed and OK",
+2026-12-28) — `python3 build.py --target V1.2` reproduces it, gated against
 `releases/v1.2.json`. V1.2 = V1.1d minus sendloop — the fix for the
 recorder/track meter lag+glitch regression present since V1.0 (root cause
-pinned by the owner's hardware bisect, 2026-12-28; hardware-confirmed the
-same day). Its owner-executed verification protocol is the
-[V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md).
+pinned by the owner's hardware bisect, 2026-12-28). It is V1.3 minus the
+sysmeter and the preferred recovery medium. Its owner-executed verification
+protocol is the [V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md).
 
-**V1.3 is the rc candidate — V1.2 plus the sysmeter**, pending the owner's
-hardware trial (`python3 build.py --target V1.3`, gated against
-`releases/v1.3.json`). The sysmeter is the port of dn2-wishes' SYSTEM METER
-(CPU+RAM scope): a 2-second hold on **VOICE** opens a CPU/RAM overlay, **NO**
-closes it, a page key closes it and goes on to stock, PLAY/STOP pass, every
-other key and knob item is dropped while it is up; off after every power-on.
-It reads the R-chain baseline's own CPU-accounting counters (no new hooks on
-the audio path — the ISR budget is unchanged, open or closed). V1.2 remains
-the default build target until V1.3 is hardware-confirmed (the switch is its
-own commit). Its owner-executed verification protocol is the
-[V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
-
-**V1.1d is the hardware-confirmed predecessor** (owner: "everything seems
-fixed and working", 2026-12-28) — `python3 build.py --target V1.1`
-reproduces it, gated against `releases/v1.1d.json`. It carries the R028 base
+**V1.1d is the hardware-confirmed full-featured predecessor** (owner:
+"everything seems fixed and working", 2026-12-28) — `python3 build.py
+--target V1.1` reproduces it, gated against `releases/v1.1d.json`. It carries the R028 base
 — R027's **SEM filter** (a seventh filter type based on Faust's Oberheim
 state-variable model, sweeping low-pass → notch → high-pass with band-pass at
 TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER
@@ -391,7 +391,7 @@ python build.py \
 ```
 
 `--target R028` selects this release; the default target (omitted) is the
-current release, V1.2. The output must be
+current release, V1.3. The output must be
 **outside this repository**. Existing outputs are never overwritten. Intermediate
 firmware and diagnostic logs stay in the private temporary directory printed by
 the builder. Nothing is flashed automatically.

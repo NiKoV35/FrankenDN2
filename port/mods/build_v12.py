@@ -19,7 +19,9 @@ and never touches the R0xx stage scripts or ``port/public-bank/build.py``
 that loads this module).
 
 V1.2 became the default --target on the owner's hardware confirmation
-(2026-12-28; the switch is its own commit, the 0b959f8 pattern).
+(2026-12-28; the switch is its own commit, the 0b959f8 pattern) and was
+superseded by V1.3 on 2026-12-29 (see ``build_v13.py``); V1.2 remains a
+valid -- and preferred -- recovery medium.
 
 Invoked from ``build.py --target V1.2``; ``build(args)`` returns the path
 of the copied syx. Stdlib only.

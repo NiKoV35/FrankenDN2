@@ -20,8 +20,8 @@ and never touches the R0xx stage scripts or ``port/public-bank/build.py``
 (the only ``build.py`` change is the two-spot ``--target V1.3`` delegation
 that loads this module).
 
-V1.3 is an ``rc`` release: the default --target stays V1.2 until the owner
-hardware-confirms V1.3 (the switch is its own commit, the cdc99e1 pattern).
+V1.3 became the default --target on the owner's hardware confirmation
+(2026-12-29; the switch is its own commit, the cdc99e1 pattern).
 
 Invoked from ``build.py --target V1.3``; ``build(args)`` returns the path
 of the copied syx. Stdlib only.
