@@ -5,7 +5,10 @@ recipe graph (``web/recipe.json``) + the committed R028 delta scripts, gated
 byte-exactly against ``releases/r028.json`` -- no native build, no
 ``r028-p2`` parent; the only toolchain touch is assembling the two R028
 helper blobs with the machine-local ``.toolchain/binutils-build`` tree.
-Tasks 3-4 add the V1.x staging targets and the op emission/CLI on top.
+Part 2: the V1.0-V1.3 staging targets -- the committed V1.x stage
+(``port/mods/build_dn2_v1_mods.py``, read-only) run on the fabricated R028
+parent, manifest-gated by ``tests/test_build_recipes.py``. Task 4 adds the
+op emission/CLI on top.
 
 Everything the reconstruction consumes is committed code, read-only:
 ``tools/recipe_reference.py`` (the Python mirror of ``web/recipe.js``),
@@ -29,6 +32,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +62,13 @@ R014 = _load('build_recipes_sampler_fixes_r014',
 RESET = _load('r028_browser_open_reset', SCRIPTS / 'r028_browser_open_reset.py')
 GAIN = _load('r028_sample_gain', SCRIPTS / 'r028_sample_gain.py')
 IMAGE = _load('build_recipes_image', ROOT / 'port/mods/image.py')
+
+# The committed V1.x staging code (read-only; never edited): the stage build
+# that produces the V1.0-V1.3 targets from the fabricated R028 parent. Its
+# bare-name sibling imports (apply/copier/image/scan/specs/...) resolve
+# because the module inserts its own directory into sys.path on load.
+STAGE = _load('build_recipes_v1_mods',
+              ROOT / 'port/mods/build_dn2_v1_mods.py')
 
 # Constants (all committed values; the two modules agree by construction).
 BASE = TAIL.BASE                      # 0x40000400 -- MAIN-region layout base
@@ -371,18 +382,32 @@ def fabricate_r027_parent(work: Path, r027: dict) -> Path:
 
 
 def fabricate_r028_parent(work: Path, r028: dict) -> Path:
-    """Write the R028 parent directory ``build_dn2_v1_mods._verify_parent``
-    accepts: the staged ``main-os.bin``, the ``expanded/`` projection and
-    the R028 receipt (``build``, ``main_sha256`` and ``boot_tail`` -- every
-    field computed from the reconstruction).
+    """Write the R028 parent directory ``build_dn2_v1_mods`` consumes.
 
-    Also write empty ``ram_map.txt`` and ``fn_new_map.txt`` and an empty
-    ``copies`` table in the receipt so ``scan.plan()`` accepts the parent.
-    Ruling B3 equivalence: the placement is append-only past ``BASE +
-    len(image)``; the image is sha-gated identical to the real R028
-    expanded; exclusion bands only shape the CLEAN set, which feeds overlap
-    checks that cannot fire for an append layout. Emptiness is provably
-    sufficient for plan() acceptance.
+    ``_verify_parent`` accepts it on: the staged ``main-os.bin``, the
+    ``expanded/`` projection and the R028 receipt (``build``,
+    ``main_sha256`` and ``boot_tail`` -- every field computed from the
+    reconstruction). The full ``build()`` additionally needs the fields
+    below, all fabricated structurally (no firmware-derived bytes):
+
+    * an empty ``copies`` table + empty ``ram_map.txt``/``fn_new_map.txt``
+      so ``scan.plan()`` accepts the parent. Ruling B3 equivalence: the
+      placement is append-only past ``BASE + len(image)``; the image is
+      sha-gated identical to the real R028 expanded; exclusion bands only
+      shape the CLEAN set, which feeds overlap checks that cannot fire for
+      an append layout. Emptiness is provably sufficient for plan()
+      acceptance.
+    * ``frame_recorder: {'patches': []}`` -- ``build()``'s receipt update
+      iterates ``doc['frame_recorder']['patches']`` and stamps the
+      ``identity`` patch's ``after``; an empty list is the firmware-free
+      minimal structure (the real parent's frame-recorder provenance hex
+      is firmware-derived and must never be committed). No gated byte
+      depends on it.
+    * a placeholder ``bootstrap.S`` -- ``build()`` copies ``bootstrap.S``
+      (with the two map files) from the parent verbatim and never reads it;
+      the real R028 build-chain artifact is unavailable in this workspace,
+      so a comment-only placeholder stands in (controller ruling, Task 3).
+      Inert provenance in the non-committed work dir, gated by nothing.
     """
     parent = work / 'r028-parent'
     (parent / 'expanded').mkdir(parents=True, exist_ok=True)
@@ -390,8 +415,52 @@ def fabricate_r028_parent(work: Path, r028: dict) -> Path:
     (parent / 'expanded' / 'main-os.bin').write_bytes(r028['expanded'])
     receipt = dict(r028['receipt_doc'])
     receipt['copies'] = []  # empty for scan.plan() equivalence (ruling B3)
+    receipt['frame_recorder'] = {'patches': []}  # stage receipt-update reader
     (parent / 'build-receipt.json').write_text(
         json.dumps(receipt, indent=2) + '\n')
     (parent / 'ram_map.txt').write_text('')
     (parent / 'fn_new_map.txt').write_text('')
+    (parent / 'bootstrap.S').write_text(
+        '# Fabricated placeholder for browser-recipe generation '
+        '(tools/build_recipes.py).\n'
+        '# The real R028 build-chain bootstrap.S artifact is unavailable in '
+        'this workspace;\n'
+        '# the committed V1.x stage (port/mods/build_dn2_v1_mods.py) only '
+        'copies this\n'
+        '# file verbatim from the parent to out/ and out/expanded/ and never '
+        'reads or\n'
+        '# assembles it. Inert provenance in the non-committed work dir; '
+        'nothing here\n'
+        '# gates or feeds any output.\n')
     return parent
+
+
+def stage_targets(r028_parent: Path, work: Path) -> dict[str, dict]:
+    """Run the committed V1.x stage on the fabricated R028 parent.
+
+    For each ``(build_id, manifest_path, flag)`` in :data:`RELEASES`: a
+    fresh tmp out dir under ``work`` (the stage's ``--out`` is exclusive),
+    then ``STAGE.build(parent, out, **({flag: True} if flag else {}))`` --
+    V1.0 passes no flag. The stage's own ``_verify_parent`` runs on every
+    call: it re-checks the fabricated parent against ``releases/r028.json``
+    (the double gate) and refuses on any guard/stock mismatch.
+
+    Returns ``{build_id: {'expanded', 'staged', 'receipt', 'manifest'}}``:
+    the staged output bytes (``out/expanded/main-os.bin`` and
+    ``out/main-os.bin``), the stage's receipt, and the committed manifest
+    the Task 4 emitter gates against. The manifest equality itself is
+    pinned by ``tests/test_build_recipes.py::StageTargetsTests`` -- this
+    function stages, it does not re-gate.
+    """
+    work.mkdir(parents=True, exist_ok=True)
+    session = Path(tempfile.mkdtemp(prefix='dn2-stage-', dir=work))
+    targets = {}
+    for build_id, manifest_path, flag in RELEASES:
+        out = session / build_id  # fresh + nonexistent, as the stage requires
+        receipt = STAGE.build(r028_parent, out, **({flag: True} if flag else {}))
+        targets[build_id] = dict(
+            expanded=(out / 'expanded' / 'main-os.bin').read_bytes(),
+            staged=(out / 'main-os.bin').read_bytes(),
+            receipt=receipt,
+            manifest=json.loads((ROOT / manifest_path).read_text()))
+    return targets

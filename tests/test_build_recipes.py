@@ -10,6 +10,11 @@ equals the R027 DSP with exactly ``r028_sample_gain.PATCHES`` applied
 ``fabricate_r028_parent`` through the stage that will consume it:
 ``build_dn2_v1_mods._verify_parent``.
 
+``StageTargetsTests`` (Task 3, same gate): the committed V1.x stage run on
+the fabricated R028 parent reproduces every ``releases/v1.x.json`` manifest
+(expanded + staged + the recipe tail-compression identity), and a tampered
+parent projection raises through the stage's own verification path.
+
 Ungated class: ``resolve_inputs`` fails fast on a wrong official file
 (sha256 + bytes, message naming the file) using a dummy workspace -- no
 firmware required.
@@ -171,6 +176,57 @@ class BuildR028Tests(unittest.TestCase):
         self.assertEqual(placed['copier'][0] % 4, 0)
         self.assertEqual(placed['chunk_a'][0] % 4, 0)
         self.assertEqual(placed['chunk_a'][0], placed['copier'][0] + 128)
+
+
+@needs_inputs
+class StageTargetsTests(unittest.TestCase):
+    """Task 3: the committed V1.x stage, run on the fabricated R028 parent,
+    reproduces every release manifest byte-for-byte (expanded + staged + the
+    recipe tail-compression identity pinned natively), and refuses a tampered
+    parent through the stage's own verification path -- never a silent pass.
+    """
+
+    def test_v1x_targets_match_manifests(self):
+        _, _, r028 = bundle()
+        work = Path(tempfile.mkdtemp(prefix='dn2-task3-targets-'))
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        parent = BUILD.fabricate_r028_parent(work, r028)
+        targets = BUILD.stage_targets(parent, work / 'stage')
+        self.assertEqual(sorted(targets), ['V1.0', 'V1.1', 'V1.2', 'V1.3'])
+        for build_id, manifest_path, _flag in BUILD.RELEASES:
+            manifest = json.loads((ROOT / manifest_path).read_text())
+            outputs = manifest['outputs']
+            target = targets[build_id]
+            self.assertEqual(target['manifest'], manifest)
+            self.assertEqual(target['receipt']['build'], build_id)
+            self.assertEqual(BUILD.sha(target['expanded']),
+                             outputs['expanded_main_sha256'])
+            self.assertEqual(BUILD.sha(target['staged']),
+                             outputs['main_sha256'])
+            # The recipe's tail-compression identity: the staged image is
+            # the expanded projection with the tail past the shared cutoff
+            # compressed (BUILD.TAIL_CUTOFF == CUT - BASE == 3124052).
+            self.assertEqual(
+                BUILD.sha(BUILD.REFERENCE.compress_tail(
+                    target['expanded'], BUILD.TAIL_CUTOFF)),
+                outputs['main_sha256'])
+
+    def test_stage_receives_a_verified_parent(self):
+        _, _, r028 = bundle()
+        work = Path(tempfile.mkdtemp(prefix='dn2-task3-tamper-'))
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        parent = BUILD.fabricate_r028_parent(work, r028)
+        tampered = work / 'tampered-parent'
+        shutil.copytree(parent, tampered)
+        projection = tampered / 'expanded' / 'main-os.bin'
+        data = bytearray(projection.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        projection.write_bytes(bytes(data))
+        out = work / 'stage-out'
+        with self.assertRaises(ValueError):
+            BUILD.stage_targets(tampered, out)
+        # The refusal fires before any staged output is written anywhere.
+        self.assertEqual(list(out.rglob('main-os.bin')), [])
 
 
 if __name__ == '__main__':
