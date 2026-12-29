@@ -21,14 +21,19 @@ recipes reconstruct (via ``tools/recipe_reference.py``) to every manifest's
 ``expanded_main_sha256``/``dsp_sha256``/``main_sha256``; two pipeline runs
 are byte-identical (review focus 5, determinism); the generator places
 ``web/recipes/R027/release.json`` but never ``web/recipes/R027/recipe.json``
-(the ``git mv`` in the emission commit places that), and the relocated R027
-recipe is content-identical against the manifest gate in either location.
+(the ``git mv`` in the emission commit places that, carrying the 06e8166
+two-field provenance repair), and the relocated R027 recipe is pinned
+post-move: new location only, schema/release identity, the manifest
+reconstruct gate.
 
-Ungated class: ``resolve_inputs`` fails fast on a wrong official file
+Ungated classes: ``resolve_inputs`` fails fast on a wrong official file
 (sha256 + bytes, message naming the file) using a dummy workspace -- no
-firmware required.
+firmware required; and ``R027ProvenanceWalkTests`` verifies every
+provenance entry of the relocated R027 recipe against the working tree
+(the exporter's rule -- the drift class the 06e8166 repair fixed).
 """
 import atexit
+import hashlib
 import importlib.util
 import json
 import os
@@ -120,6 +125,55 @@ class InputResolutionTests(unittest.TestCase):
         os.environ['DN2_WORKSPACE'] = str(workspace)
         with self.assertRaisesRegex(ValueError, 'Digitone_II_OS1.11.syx'):
             BUILD.resolve_inputs()
+
+
+class R027ProvenanceWalkTests(unittest.TestCase):
+    """Ungated: every provenance entry of the relocated R027 recipe cites a
+    committed repo file whose working-tree bytes match the recorded sha256
+    -- the exporter's ``provenance()`` rule (tools/export_browser_recipe.py)
+    applied to the whole graph, on any machine.
+
+    This is the drift class the 06e8166 repair fixed: a cited file changed
+    after the recipe was exported, silently invalidating its provenance.
+    The gated suite catches the same drift (every gated run's ``export()``
+    re-verifies all 23k entries against the tree), but this walk runs
+    without the official files or the toolchain and pins the relocated
+    recipe itself -- the one recipe the generator never re-exports.
+    """
+
+    def _check(self, entries, where):
+        for entry in entries or []:
+            self.assertIsInstance(entry, dict, where)
+            self.assertEqual(set(entry), {'source', 'sha256', 'reason'}, where)
+            relative = Path(entry['source'])
+            self.assertFalse(relative.is_absolute(), where)
+            self.assertNotIn('..', relative.parts, where)
+            self.assertTrue(entry['reason'].strip(), where)
+            path = ROOT / relative
+            self.assertTrue(path.is_file(), f'{where}: missing {entry["source"]}')
+            self.assertEqual(
+                hashlib.sha256(path.read_bytes()).hexdigest(), entry['sha256'],
+                f'{where}: stale provenance sha256 for {entry["source"]}')
+
+    def test_r027_recipe_provenance_matches_the_tree(self):
+        recipe = json.loads(
+            (ROOT / 'web/recipes' / 'R027' / 'recipe.json').read_text())
+        checked = 0
+        for name, spec in recipe['sources'].items():
+            self._check(spec.get('provenance'), f'sources/{name}')
+            for op in spec.get('operations') or []:
+                if 'provenance' in op:
+                    self._check([op['provenance']], f'sources/{name} operation')
+            checked += len(spec.get('provenance') or []) + sum(
+                1 for op in spec.get('operations') or [] if 'provenance' in op)
+        for name, spec in recipe.get('images', {}).items():
+            for op in spec.get('operations') or []:
+                if 'provenance' in op:
+                    self._check([op['provenance']], f'images/{name} operation')
+            checked += sum(1 for op in spec.get('operations') or []
+                           if 'provenance' in op)
+        # Non-vacuous: the graph's provenance is in the tens of thousands.
+        self.assertGreater(checked, 20000)
 
 
 @needs_inputs
@@ -304,27 +358,32 @@ class RecipeOutputTests(unittest.TestCase):
                              rel_path)
 
     def test_r027_relocation_is_content_identical(self):
-        """The git-mv placement invariant, in either repo state.
+        """The git-mv placement invariant, post-commit.
 
-        Pre-move (web/recipe.json present, web/recipes/R027/recipe.json
-        absent -- the generator never writes it): the recipe at the old
-        location gates against the manifest. Post-move: the recipe at the
-        new location gates identically; when both exist, their sha256 must
-        match (the move changes nothing else).
+        The brief's Step 1 sha-equality assertion (moved blob == pre-move
+        blob) was superseded by the 06e8166 staleness repair: the relocated
+        recipe carries two repaired provenance sha256 fields (the cited
+        ``port/public-bank/build.py`` changed after the recipe was
+        exported), so the two blobs differ in exactly those fields. What
+        is true post-commit is pinned here: the recipe lives at the new
+        location only, its release record is the r027.json projection, it
+        carries schema 1 / release R027, and it reconstructs to the
+        manifest. The repaired provenance itself is pinned ungated by
+        ``R027ProvenanceWalkTests`` and re-verified by every gated
+        ``export()`` run.
         """
         manifest = json.loads((ROOT / 'releases/r027.json').read_text())
         release = json.loads(
             (ROOT / 'web/recipes/R027/release.json').read_text())
         self.assertEqual(release,
                          {k: manifest[k] for k in ('build', 'inputs', 'outputs')})
-        moved = ROOT / 'web/recipes/R027/recipe.json'
-        original = ROOT / 'web/recipe.json'
-        self.assertTrue(moved.exists() or original.exists(),
-                        'R027 recipe missing from both locations')
-        if moved.exists() and original.exists():
-            self.assertEqual(BUILD.sha(moved.read_bytes()),
-                             BUILD.sha(original.read_bytes()))
-        recipe = json.loads((moved if moved.exists() else original).read_text())
+        moved = ROOT / 'web/recipes' / 'R027' / 'recipe.json'
+        self.assertTrue(moved.is_file(), 'the relocated R027 recipe is missing')
+        self.assertFalse((ROOT / 'web/recipe.json').exists(),
+                         'web/recipe.json should be gone after the git mv')
+        recipe = json.loads(moved.read_text())
+        self.assertEqual(recipe['schema'], 1)
+        self.assertEqual(recipe['release'], 'R027')
         outputs = manifest['outputs']
         images = BUILD.REFERENCE.reconstruct(recipe, self.decoded)
         self.assertEqual(BUILD.sha(images['main_expanded']),

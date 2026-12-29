@@ -157,8 +157,8 @@ def r027_recipe_path() -> Path:
     ``git mv``: ``web/recipes/R027/recipe.json`` once relocated (the
     generator never writes it -- ruling 1), ``web/recipe.json`` before.
     Post-commit regeneration reads the new location; both exist only
-    mid-rebase, where ``test_r027_relocation_is_content_identical`` pins
-    them identical."""
+    mid-rebase, and the relocation test pins the post-move state (the
+    06e8166 two-field provenance repair makes the blobs differ)."""
     moved = ROOT / 'web/recipes' / 'R027' / 'recipe.json'
     original = ROOT / 'web/recipe.json'
     if moved.is_file():
