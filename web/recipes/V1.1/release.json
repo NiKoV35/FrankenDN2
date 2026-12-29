@@ -1,0 +1,24 @@
+{
+  "build": "V1.1",
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "outputs": {
+    "main_sha256": "38bb0554ab322f1b607aabd22709808d2055463be32e77dc7ad103b7b5da2c74",
+    "expanded_main_sha256": "0c7e1ef0c0329a9878d167db61bb7999ab4573dfb5dd721b3aa2d31464a7fa0a",
+    "runtime_sha256": "029005494f2cd30771dfc7e554a9660601e12c79c77d6b7032dcf5050e15f383",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "41c817b346ac37d92e99295ded0f936cd682caf82854bd53b70e47d695f95a64",
+    "sysex_bytes": 2582176,
+    "sysex_name": "V1.1d.syx"
+  }
+}

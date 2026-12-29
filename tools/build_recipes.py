@@ -7,8 +7,14 @@ byte-exactly against ``releases/r028.json`` -- no native build, no
 helper blobs with the machine-local ``.toolchain/binutils-build`` tree.
 Part 2: the V1.0-V1.3 staging targets -- the committed V1.x stage
 (``port/mods/build_dn2_v1_mods.py``, read-only) run on the fabricated R028
-parent, manifest-gated by ``tests/test_build_recipes.py``. Task 4 adds the
-op emission/CLI on top.
+parent, manifest-gated by ``tests/test_build_recipes.py``. Part 3 (Task 4):
+the op emission + CLI -- ``emit_layer`` transforms ``r027.main_expanded``
+into each staged target under Step 2's rules (three internal gates: the
+r027->R028 mapping, the stage overlay, and an operation replay), and
+``write_recipes`` exports each release through the reviewed exporter,
+self-verifies it against the manifest through the reference reconstruct,
+and writes ``web/recipes/<R>/`` atomically. The R027 ``recipe.json`` is
+never written here -- the emission commit places it via ``git mv``.
 
 Everything the reconstruction consumes is committed code, read-only:
 ``tools/recipe_reference.py`` (the Python mirror of ``web/recipe.js``),
@@ -27,9 +33,12 @@ through ``resolve_inputs`` (sha256 + bytes gate against
 ``releases/r027.json``) and ``decode_official`` (in memory); the gated
 outputs live in the caller's work directory outside the repo.
 """
+import argparse
+import base64
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +59,11 @@ def _load(name, path):
 # sys.path, which ``build_dn2_recovery_tail``'s own (nonexistent here)
 # v7-source path insertion cannot provide.
 REFERENCE = _load('build_recipes_reference', ROOT / 'tools/recipe_reference.py')
+
+# The reviewed exporter every emitted recipe goes through (the same module
+# ``recipe_reference`` loads): it verifies every operation against the
+# target bytes and every provenance against committed repo files.
+EXPORT = _load('build_recipes_export', ROOT / 'tools/export_browser_recipe.py')
 
 # The committed R-chain scripts (never edited): the tail codec/wrapper, the
 # marker + helpers, and the two R028 delta modules.
@@ -138,14 +152,32 @@ def resolve_inputs():
     return tuple(paths)
 
 
+def r027_recipe_path() -> Path:
+    """The reviewed R027 recipe, either side of the emission commit's
+    ``git mv``: ``web/recipes/R027/recipe.json`` once relocated (the
+    generator never writes it -- ruling 1), ``web/recipe.json`` before.
+    Post-commit regeneration reads the new location; both exist only
+    mid-rebase, where ``test_r027_relocation_is_content_identical`` pins
+    them identical."""
+    moved = ROOT / 'web/recipes' / 'R027' / 'recipe.json'
+    original = ROOT / 'web/recipe.json'
+    if moved.is_file():
+        return moved
+    if original.is_file():
+        return original
+    raise FileNotFoundError('no R027 recipe at web/recipe.json or '
+                            'web/recipes/R027/recipe.json')
+
+
 def reconstruct_r027(decoded: dict) -> dict:
-    """Task 1's reconstruct of ``web/recipe.json``, gated on the manifest.
+    """Task 1's reconstruct of the reviewed R027 recipe (either location,
+    see ``r027_recipe_path``), gated on the manifest.
 
     Returns the reconstructed images (``main_expanded``, ``dsp``); refuses
     unless every identity matches ``releases/r027.json``'s ``outputs``
     (expanded MAIN, DSP and the staged MAIN via the shared tail cutoff).
     """
-    recipe = json.loads((ROOT / 'web/recipe.json').read_text())
+    recipe = json.loads(r027_recipe_path().read_text())
     release = json.loads((ROOT / 'releases/r027.json').read_text())
     images = REFERENCE.reconstruct(recipe, decoded)
     outputs = release['outputs']
@@ -464,3 +496,644 @@ def stage_targets(r028_parent: Path, work: Path) -> dict[str, dict]:
             receipt=receipt,
             manifest=json.loads((ROOT / manifest_path).read_text()))
     return targets
+
+
+# -- Task 4: operation emission ------------------------------------------------
+
+# The provenance sources (repo-relative committed files whose bytes the
+# emitted layer carries; the exporter re-verifies every one of them).
+RESET_SCRIPT = 'port/sampler-fixes/tree/scripts/r028_browser_open_reset.py'
+TAIL_SCRIPT = 'port/sampler-fixes/tree/scripts/build_dn2_recovery_tail.py'
+GAIN_SCRIPT = 'port/sampler-fixes/tree/scripts/r028_sample_gain.py'
+IMAGE_PY = 'port/mods/image.py'
+STAGE_PY = 'port/mods/build_dn2_v1_mods.py'
+COPIER_PY = 'port/mods/copier.py'
+
+# The m68k assembly tools the placement.json records (paths repo-relative;
+# the .toolchain tree itself is gitignored -- the record is the provenance).
+TOOLCHAIN = (('as', '.toolchain/binutils-build/gas/as-new'),
+             ('ld', '.toolchain/binutils-build/ld/ld-new'),
+             ('objcopy', '.toolchain/binutils-build/binutils/objcopy'))
+
+
+def prov(source: str, reason: str) -> dict:
+    """A provenance record for a committed repo file (the exporter's shape:
+    ``{source, sha256, reason}``, source repo-relative, sha256 of the file)."""
+    return {'source': source, 'sha256': sha((ROOT / source).read_bytes()),
+            'reason': reason}
+
+
+def spec_path(mod_id: str) -> str:
+    """The repo-relative path of a mod's pin-verified spec JSON."""
+    for directory, ids in ((f'{STAGE.v1_specs.SPECS_DIR.relative_to(ROOT)}',
+                            STAGE.v1_specs.SPECS),
+                           (f'{STAGE.v11_specs.SPECS_V11_DIR.relative_to(ROOT)}',
+                            STAGE.v11_specs.SPECS_V11),
+                           (f'{STAGE.v13_specs.SPECS_V13_DIR.relative_to(ROOT)}',
+                            STAGE.v13_specs.SPECS_V13)):
+        if mod_id in ids:
+            return f'{directory}/{mod_id}.json'
+    raise ValueError(f'unknown mod: {mod_id}')
+
+
+def load_mod_spec(mod_id: str) -> dict:
+    """The pin-verified spec of a mod (the stage's own loader chain:
+    v13 -> v11 -> v1; a pin mismatch raises through the spec module)."""
+    if mod_id in STAGE.v13_specs.SPECS_V13:
+        return STAGE.v13_specs.load(mod_id)
+    if mod_id in STAGE.v11_specs.SPECS_V11:
+        return STAGE.v11_specs.load(mod_id)
+    return STAGE.v1_specs.load(mod_id)
+
+
+def _scalar(value: int, size: int, endian: str, proof: dict) -> dict:
+    """One scalar write operation (width 1/2/4, exact byte reproduction)."""
+    return {'kind': 'scalar', 'value': value, 'bytes': size, 'endian': endian,
+            'provenance': proof}
+
+
+def _safe_name(name: str) -> str:
+    """A filesystem-safe unique stem for a source name (private plan only)."""
+    safe = ''.join(c if c.isalnum() or c in '._-' else '_' for c in name)
+    return f'{safe[:48]}.{sha(name.encode())[:12]}'
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    """Atomic write: same-directory tmp file, then ``os.replace``."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def resolve_all_sources(recipe: dict, decoded: dict) -> dict:
+    """Every source of a recipe resolved to bytes, in insertion order.
+
+    Mirrors ``tools/recipe_reference.py``'s ``reconstruct`` source loop --
+    the same firmware/adapter/generated/computed/derived resolution, the
+    same donor-hole and ``{bytes, sha256}`` verification -- but returns the
+    whole source table: the exporter's private plan needs the materialized
+    bytes of every R027 graph source, not just the images.
+    """
+    sources = {}
+    for name, spec in recipe['sources'].items():
+        kind = spec['kind']
+        if kind == 'firmware':
+            inputs = (decoded or {}).get(spec.get('input')) or {}
+            data = (inputs.get('sections') or {}).get(spec.get('section'))
+        elif kind == 'adapter' and spec.get('provenance') and spec.get('toolchain_sha256'):
+            data = base64.b64decode(spec['base64'])
+            for hole in spec.get('donor_holes') or []:
+                offset = REFERENCE._integer(hole.get('offset'), 'donor offset')
+                size = REFERENCE._integer(hole.get('bytes'), 'donor size')
+                if (not size or offset + size > len(data)
+                        or any(data[offset:offset + size])):
+                    raise ValueError('Adapter contains an invalid donor hole')
+        elif kind == 'generated' and spec.get('provenance'):
+            data = REFERENCE.original_data(spec.get('generator'))
+        elif kind == 'computed' and spec.get('provenance'):
+            input_spec = spec.get('input') or {}
+            parent = recipe['sources'].get(input_spec.get('source'))
+            if not parent or parent.get('kind') != 'firmware':
+                raise ValueError('Computed input must be an official OS section')
+            data = sources.get(input_spec.get('source'))
+            offset = REFERENCE._integer(input_spec.get('offset'), 'computed offset')
+            size = REFERENCE._integer(input_spec.get('bytes'), 'computed size')
+            if data is None or not size or offset + size > len(data):
+                raise ValueError('Computed input exceeds source bounds')
+            data = REFERENCE.computed_data(spec.get('generator'),
+                                           data[offset:offset + size])
+        elif kind == 'derived' and spec.get('provenance'):
+            data = REFERENCE._reconstruct_operations(spec, sources)
+        else:
+            raise ValueError(f'Unsupported recipe source: {name}')
+        REFERENCE._verify(data, spec, name)
+        sources[name] = data
+    return sources
+
+
+def dsp_operations(dsp: bytes, base: bytes, patches) -> list:
+    """The DSP image operations: copies of the ``r025.dsp`` layer with the
+    three ``r028_sample_gain.PATCHES`` as little-endian 2-byte scalars
+    (provenance: that script, per patch). The operations sum to the image
+    (the exporter enforces it); the DSP carries no insertion or append."""
+    need(len(dsp) == len(base), 'DSP length changed since R027')
+    ops, pos = [], 0
+    for index, (offset, old, new, note) in enumerate(patches):
+        need(int.from_bytes(base[offset:offset + 2], 'little') == old,
+             f'unexpected DSP word at 0x{offset:x}')
+        if offset > pos:
+            ops.append({'kind': 'copy', 'source': 'r025.dsp', 'offset': pos,
+                        'bytes': offset - pos})
+        ops.append({'kind': 'scalar', 'value': new, 'bytes': 2, 'endian': 'little',
+                    'provenance': prov(GAIN_SCRIPT,
+                                       f'r028_sample_gain.PATCHES[{index}]: {note}')})
+        pos = offset + 2
+    if pos < len(dsp):
+        ops.append({'kind': 'copy', 'source': 'r025.dsp', 'offset': pos,
+                    'bytes': len(dsp) - pos})
+    return ops
+
+
+def emit_layer(delta: dict, stage_result: dict, target: bytes,
+               r027_expanded: bytes) -> dict:
+    """The V1.x emission layer: ``r027.main_expanded`` -> the staged target.
+
+    Step 2's rules, linearly, every byte explained: unchanged runs copy
+    from ``r027.main_expanded`` with the offset mapping past the R028 helper
+    insertion (target offsets past the insertion window map to source
+    offsets minus the insertion length); recorded edits <= 4 bytes are
+    scalars; a 6-byte ``4e b9``/``4e f9`` absolute write is two scalars (the
+    opcode generalizes to the jmp form -- same shape, same rule); larger
+    recorded edits copy from the release's authored-bytes adapter (the
+    edit ``new`` bytes concatenated in placement order); the R028 helper
+    blobs, the chunk blobs and the copier are adapter sources whose
+    provenance is the authoring script/spec + the release's placement.json
+    (``toolchain_sha256`` = sha256 of that placement.json); zero padding
+    past the parent image end is a fill. The CAVE wrapper is emitted as its
+    unchanged R027 template copied + the two packed length operands as
+    scalars (the wrapper encoding is one committed template; only
+    ``stored//4`` and ``expanded`` differ between releases).
+
+    Three internal gates run before the operations are returned: (1) the
+    r027->R028 mapping (helpers + the bootstrap count word + the recorded
+    edits reproduce the R028 expanded image), (2) the R028->target stage
+    overlay (spec edits + stamp + bootstrap jmp + wrapper + the appended
+    copier/chunks reproduce the target byte-for-byte), and (3) a replay of
+    the emitted operations against the target through the reference
+    semantics. The exporter then re-verifies every operation against the
+    target, and ``write_recipes`` re-verifies the emitted recipe against
+    the manifest.
+
+    ``r027_expanded`` is the R027 reconstructed expanded image -- the copy
+    source for the unchanged runs (the brief's three-argument signature
+    plus this source; the emitter cannot compute the mapping without it).
+    Returns ``{'operations', 'adapters', 'placement', 'placement_bytes',
+    'layer_provenance'}``.
+    """
+    receipt = stage_result['receipt']
+    manifest = stage_result['manifest']
+    build_id = manifest['build']
+    need(target == stage_result['expanded'], 'target differs from the staged expanded')
+    need(receipt['build'] == build_id, 'receipt/build mismatch')
+    ins_off = delta['additions'][0]['offset']
+    ins_len = sum(a['bytes'] for a in delta['additions'])
+    r028_end = len(delta['expanded'])
+    # The R027 runtime start: the delta's own runtime extent sits at the
+    # end of the (helper-extended) R028 image, so its parent-side offset is
+    # fully determined by the recorded delta -- no VA assumption.
+    runtime_offset = ins_off + ins_len - len(delta['runtime'])
+
+    # -- the R028 helper blobs: our own compiled code, sliced from the
+    # sha-gated R028 reconstruction (the recorded additions pin them).
+    helpers = []
+    for addition in delta['additions']:
+        blob = delta['expanded'][addition['offset']:addition['offset'] + addition['bytes']]
+        need(sha(blob) == addition['sha256'],
+             f"helper {addition['name']} differs from its recorded sha256")
+        helpers.append((addition, blob))
+
+    # -- the bootstrap runtime-count word: build_r028 step 3's bookkeeping
+    # (not among the recorded edits); recomputed from the same committed
+    # inputs and found exactly once in the parent bootstrap, as there.
+    bootstrap_tail = r027_expanded[ins_off:]
+    old_count = BE((ins_off - runtime_offset) // 4)
+    need(bootstrap_tail.count(old_count) == 1, 'unexpected parent bootstrap')
+    count_off = ins_off + ins_len + bootstrap_tail.index(old_count)
+    count_new = BE(len(delta['runtime']) // 4)
+
+    # -- gate 1: r027 + helpers + count word + recorded edits == R028.
+    ov = bytearray(r027_expanded)
+    ov[ins_off:ins_off] = b''.join(blob for _addition, blob in helpers)
+    ov[count_off:count_off + 4] = count_new
+    for edit in delta['edits']:
+        off, new = edit['offset'], bytes.fromhex(edit['after'])
+        need(bytes(ov[off:off + len(new)]) == bytes.fromhex(edit['before']),
+             f"R028 edit preimage differs at {edit['address']}")
+        ov[off:off + len(new)] = new
+    need(bytes(ov) == delta['expanded'], 'R028 mapping gate failed')
+
+    # -- the stage changes, from the receipt.
+    stamp = receipt['stamp']
+    stamp_off = int(stamp['va'], 16) - BASE
+    copier_va = int(receipt['copier']['va'], 16)
+    boot_off = IMAGE.BOOTSTRAP_JMP_VA - BASE
+    meta = receipt['boot_tail']
+    wrapper = IMAGE.wrapper_bytes(meta['stored_bytes'], meta['expanded_tail_bytes'])
+    wrapper_off = CAVE - BASE
+    r027_wrapper = r027_expanded[wrapper_off:wrapper_off + len(wrapper)]
+    need(len(wrapper) == len(r027_wrapper), 'wrapper size changed since R027')
+    need(wrapper[:22] == r027_wrapper[:22] and wrapper[26:54] == r027_wrapper[26:54]
+         and wrapper[58:] == r027_wrapper[58:],
+         'CAVE wrapper template differs from R027 beyond the length operands')
+
+    spec_edits = []  # (off, stock, new, mod_id), in application order
+    for mod in receipt['mods_applied']:
+        for edit in mod['edits']:
+            va = int(edit['va'], 0) if isinstance(edit['va'], str) else edit['va']
+            spec_edits.append((va - BASE, bytes.fromhex(edit['stock']),
+                               bytes.fromhex(edit['new']), mod['id']))
+
+    # -- the append layout: the copier recomputed from the receipt placement
+    # (deterministic, committed code) and the chunk blobs from their specs.
+    copier_code = STAGE.v1_copier.generate(
+        sorted(((int(cm['src_va'], 16), int(cm['dst_va'], 16), cm['bytes'])
+                for cm in receipt['chunk_map']), key=lambda extent: extent[1]))
+    need(sha(copier_code) == receipt['copier']['sha256'],
+         'recomputed copier differs from the receipt')
+    objects = [(int(receipt['copier']['va'], 16) - BASE, copier_code,
+                f'{build_id}.copier')]
+    for cm in receipt['chunk_map']:
+        code_va, blob = STAGE.v1_apply.chunk_of(load_mod_spec(cm['id']))
+        need(code_va == int(cm['dst_va'], 16) and len(blob) == cm['bytes']
+             and sha(blob) == cm['sha256'],
+             f"chunk {cm['id']} differs from the receipt")
+        objects.append((int(cm['src_va'], 16) - BASE, blob, f'{build_id}.chunk.{cm["id"]}'))
+    objects.sort(key=lambda item: item[0])
+
+    # -- gate 2: the R028 image + the stage changes + the append layout
+    # reproduce the release target byte-for-byte.
+    ov = bytearray(delta['expanded'])
+    for off, stock, new, mod_id in spec_edits:
+        need(bytes(ov[off:off + len(stock)]) == stock,
+             f'{mod_id}: edit stock mismatch at 0x{off + BASE:x}')
+        ov[off:off + len(new)] = new
+    need(bytes(ov[stamp_off:stamp_off + 4]) == bytes.fromhex(stamp['before']),
+         'stamp preimage mismatch')
+    ov[stamp_off:stamp_off + 4] = bytes.fromhex(stamp['after'])
+    need(bytes(ov[boot_off:boot_off + 6]) == IMAGE.BOOTSTRAP_JMP_STOCK,
+         'bootstrap jmp stock mismatch')
+    ov[boot_off:boot_off + 6] = b'\x4e\xf9' + BE(copier_va)
+    ov[wrapper_off:wrapper_off + len(wrapper)] = wrapper
+    # Pre-extend to the target length before the append writes: an object
+    # slice assignment past the current end would insert at the clamped
+    # position instead of landing at its placed offset (the stage builds
+    # ``intended`` the same way -- parent image + zero pad -- first).
+    ov.extend(bytearray(len(target) - len(ov)))
+    for off, blob, _name in objects:
+        need(off >= r028_end, 'placement falls below the parent image end')
+        ov[off:off + len(blob)] = blob
+    need(bytes(ov) == target, 'stage overlay gate failed')
+
+    # -- the emission change list: the recorded changes in their final
+    # form, with the two subsumed entries removed -- the R028 marker flip
+    # (superseded by the stage's stamp at the same offset) and the R028
+    # CAVE wrapper swap (superseded by the stage's template + operands).
+    reset_proof = prov(RESET_SCRIPT,
+                       'R028 delta retarget (browser-open gate-2 / setter hook).')
+    tail_proof = prov(TAIL_SCRIPT,
+                      'R028 bootstrap bookkeeping (jmp retarget + runtime-count word).')
+    items = []
+    for edit in delta['edits']:
+        off = edit['offset']
+        if off == stamp_off or off == wrapper_off:
+            continue  # superseded by the stage's stamp / wrapper write
+        address = int(edit['address'], 16)
+        proof = (reset_proof if address in (RESET.PATCH_ADDRESS, RESET.SETTER_HOOK)
+                 else tail_proof)
+        items.append({'off': off, 'new': bytes.fromhex(edit['after']), 'proof': proof})
+    items.append({'off': count_off, 'new': count_new, 'proof': tail_proof})
+    for off, _stock, new, mod_id in spec_edits:
+        items.append({'off': off, 'new': new,
+                      'proof': prov(spec_path(mod_id),
+                                    f'Authored edit bytes from the pin-verified {mod_id} spec.')})
+    items.append({'off': stamp_off, 'new': bytes.fromhex(stamp['after']),
+                  'proof': prov(IMAGE_PY,
+                                f'Build-id stamp (R028 -> {build_id}) written by image.stamp().')})
+    items.append({'off': boot_off, 'new': b'\x4e\xf9' + BE(copier_va),
+                  'proof': prov(STAGE_PY,
+                                'Bootstrap jmp retarget to the placed copier (ruling B2).')})
+    items.append({'off': wrapper_off, 'new': wrapper, 'kind': 'wrapper',
+                  'proof': prov(STAGE_PY,
+                                'Recompressed-tail length operands (stored//4, expanded) packed by the stage.')})
+    items.sort(key=lambda item: item['off'])
+    prev_end = 0
+    for item in items:
+        need(item['off'] >= prev_end, 'emission edits overlap')
+        prev_end = item['off'] + len(item['new'])
+
+    # -- the linear walk: every target byte explained, in target order.
+    ops, adapters = [], {}
+    authored = bytearray()
+    authored_proofs = []  # the proofs of the items that fed the adapter
+
+    def emit_copy(source, src_off, size):
+        ops.append({'kind': 'copy', 'source': source, 'offset': src_off, 'bytes': size})
+
+    def emit_edit(item, src):
+        # ``src``: the ``r027.main_expanded`` offset of the item's target
+        # offset (identity in region A, minus the insertion in region C).
+        off, new, proof = item['off'], item['new'], item['proof']
+        if item.get('kind') == 'wrapper':
+            # The unchanged R027 template copied; the two packed length
+            # operands (each <= 4 bytes) are scalars.
+            emit_copy('r027.main_expanded', src, 22)
+            ops.append(_scalar(int.from_bytes(new[22:26], 'big'), 4, 'big', proof))
+            emit_copy('r027.main_expanded', src + 26, 28)
+            ops.append(_scalar(int.from_bytes(new[54:58], 'big'), 4, 'big', proof))
+            emit_copy('r027.main_expanded', src + 58, len(new) - 58)
+        elif len(new) <= 4:
+            ops.append(_scalar(int.from_bytes(new, 'big'), len(new), 'big', proof))
+        elif len(new) == 6 and new[:2] in (b'\x4e\xb9', b'\x4e\xf9'):
+            ops.append(_scalar(int.from_bytes(new[:2], 'big'), 2, 'big', proof))
+            ops.append(_scalar(int.from_bytes(new[2:], 'big'), 4, 'big', proof))
+        else:
+            emit_copy(f'{build_id}.authored', len(authored), len(new))
+            authored.extend(new)
+            if proof not in authored_proofs:
+                authored_proofs.append(proof)
+
+    # Region A: [0, ins_off) -- the identity-mapped base.
+    pos = 0
+    for item in items:
+        if item['off'] >= ins_off:
+            break
+        if item['off'] > pos:
+            emit_copy('r027.main_expanded', pos, item['off'] - pos)
+        emit_edit(item, item['off'])
+        pos = item['off'] + len(item['new'])
+    if pos < ins_off:
+        emit_copy('r027.main_expanded', pos, ins_off - pos)
+
+    # Region B: the R028 helper insertion window -- one adapter each.
+    for addition, blob in helpers:
+        name = f'{build_id}.helper.{addition["name"]}'
+        adapters[name] = blob
+        emit_copy(name, 0, len(blob))
+
+    # Region C: [ins_off + ins_len, r028_end) -- the mapped tail
+    # (source offsets minus the insertion length).
+    pos = ins_off + ins_len
+    for item in items:
+        if item['off'] < pos:
+            continue
+        if item['off'] >= r028_end:
+            break
+        if item['off'] > pos:
+            emit_copy('r027.main_expanded', pos - ins_len, item['off'] - pos)
+        emit_edit(item, item['off'] - ins_len)
+        pos = item['off'] + len(item['new'])
+    if pos < r028_end:
+        emit_copy('r027.main_expanded', pos - ins_len, r028_end - pos)
+
+    # Region D: [r028_end, len(target)) -- the append: zero fills, the
+    # copier and the chunk blobs at their placed offsets.
+    pos = r028_end
+    for off, blob, name in objects:
+        if off > pos:
+            need(not any(target[pos:off]), 'append gap is not zero')
+            ops.append({'kind': 'fill', 'value': 0, 'bytes': off - pos})
+        adapters[name] = blob
+        emit_copy(name, 0, len(blob))
+        pos = off + len(blob)
+    if pos < len(target):
+        need(not any(target[pos:]), 'append tail is not zero')
+        ops.append({'kind': 'fill', 'value': 0, 'bytes': len(target) - pos})
+    need(pos == len(target), 'append region does not reach the target end')
+
+    # -- placement.json: the committed layout record (per the brief's
+    # schema), and the provenance/toolchain anchor for the adapters.
+    placement = {
+        'copier_va': receipt['copier']['va'],
+        'extents': [{'id': cm['id'], 'va': cm['src_va'], 'bytes': cm['bytes'],
+                     'sha256': cm['sha256']} for cm in receipt['chunk_map']],
+        'helpers': [{'name': a['name'], 'address': a['address'], 'offset': a['offset'],
+                     'bytes': a['bytes'], 'sha256': a['sha256']}
+                    for a in delta['additions']],
+        'toolchain': {name: {'path': rel, 'sha256': sha((ROOT / rel).read_bytes())}
+                      for name, rel in TOOLCHAIN},
+        'assembler_args': {
+            'gas': ['-mcpu=5475', '<in.S>', '-o', '<out.o>'],
+            'ld': ['-Ttext=<address>', '-e', '0', '<in.o>', '-o', '<out.elf>'],
+            'objcopy': ['-O', 'binary', '-j', '.text', '<in.elf>', '<out.bin>'],
+        },
+    }
+    placement_bytes = (json.dumps(placement, indent=2) + '\n').encode()
+    placement_sha = sha(placement_bytes)
+    placement_rel = f'web/recipes/{build_id}/placement.json'
+    placement_proof = {'source': placement_rel, 'sha256': placement_sha,
+                       'reason': 'Layout record: placement, toolchain binaries and '
+                                 'assembler args for this release.'}
+
+    # -- the adapters, with the provenance rule: the authoring script/spec
+    # + the placement.json, toolchain_sha256 = sha256 of that placement.json.
+    for name, blob in list(adapters.items()):
+        if name.endswith('.authored'):
+            continue  # added below with the walk's collected proofs
+        if '.chunk.' in name:
+            mod_id = name.rsplit('.', 1)[-1]
+            proof = prov(spec_path(mod_id),
+                         f'{mod_id} chunk blob, extracted by apply.chunk_of() '
+                         f'from the pin-verified spec.')
+        elif '.helper.' in name:
+            proof = reset_proof
+        else:
+            proof = prov(COPIER_PY,
+                         'Copier code generated by copier.generate() from the '
+                         'receipt placement.')
+        adapters[name] = {'bytes': blob, 'provenance': [proof, placement_proof],
+                          'toolchain_sha256': placement_sha, 'donor_holes': []}
+    if authored:
+        # The authored-bytes adapter: the >4-byte edits' new bytes in
+        # placement order; provenance = exactly the files that authored
+        # those bytes (collected during the walk, deduplicated).
+        adapters[f'{build_id}.authored'] = {
+            'bytes': bytes(authored), 'provenance': authored_proofs,
+            'toolchain_sha256': placement_sha, 'donor_holes': []}
+
+    # -- the derived layer's provenance: the scripts/specs whose bytes it
+    # carries (the R027 base rides along structurally via the copy ops).
+    layer_provenance = [
+        prov(RESET_SCRIPT, 'R028 delta: helper blobs + the two absolute retargets.'),
+        prov(TAIL_SCRIPT, 'R028 bootstrap bookkeeping: jmp retarget + runtime-count word.'),
+    ]
+    seen = {RESET_SCRIPT, TAIL_SCRIPT}
+    for _off, _stock, _new, mod_id in spec_edits:
+        path = spec_path(mod_id)
+        if path not in seen:
+            seen.add(path)
+            layer_provenance.append(
+                prov(path, f'{mod_id} spec: the edits and chunk blob this layer carries.'))
+    for path, reason in ((IMAGE_PY, 'Build-id stamp and wrapper encoding (image.stamp / image.wrapper_bytes).'),
+                         (STAGE_PY, 'Stage edits: bootstrap jmp retarget, wrapper operands, copier/chunk placement.'),
+                         (COPIER_PY, 'Copier code generated by copier.generate() from the receipt placement.')):
+        layer_provenance.append(prov(path, reason))
+    layer_provenance.append(placement_proof)
+
+    # -- gate 3: the emitted operations replay to the target.
+    sim = {'r027.main_expanded': r027_expanded}
+    sim.update({name: (ad['bytes'] if isinstance(ad, dict) else ad)
+                for name, ad in adapters.items()})
+    replay = REFERENCE._reconstruct_operations(
+        {'bytes': len(target), 'operations': ops}, sim)
+    need(replay == target, 'emitted operations do not reproduce the target')
+
+    return {'operations': ops, 'adapters': adapters, 'placement': placement,
+            'placement_bytes': placement_bytes, 'layer_provenance': layer_provenance}
+
+
+def write_recipes(out: Path, decoded: dict, work: Path) -> None:
+    """The full emission pipeline: reconstruct -> rebuild -> stage -> emit.
+
+    ``out`` receives ``<build>/release.json`` for every release,
+    ``<build>/{recipe,placement}.json`` for the four V1.x builds, and
+    ``R027/release.json`` -- never ``R027/recipe.json`` (ruling 1: the
+    ``git mv`` in the emission commit places the reviewed R027 recipe;
+    the generator only projects its release record). ``decoded`` is the
+    in-memory decode of both official OS files (never written out);
+    ``work`` holds every intermediate (parents, stage outputs, the private
+    plan's materialized sources and target files).
+
+    Every emitted recipe is verified twice before it lands: the exporter
+    replays every operation against the target bytes and every provenance
+    against committed repo files, then the reference reconstruct
+    (``tools/recipe_reference.py``) sha-gates the emitted recipe against
+    the release manifest (expanded MAIN, DSP and the staged MAIN via the
+    shared tail cutoff). A refusal anywhere aborts the run before the
+    offending file is written.
+    """
+    out, work = Path(out), Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+
+    # The chain: R027 reconstructed from the committed graph, the R027
+    # parent fabricated for it, the reviewed R028 rebuilt from the delta
+    # scripts, the R028 parent fabricated for the stage, and the four
+    # staged V1.x targets (each sha-gated on its manifest by the stage).
+    r027 = reconstruct_r027(decoded)
+    parent27 = fabricate_r027_parent(work / 'parent-r027', r027)
+    delta = build_r028(work / 'asm', parent27)
+    parent28 = fabricate_r028_parent(work / 'parent-r028', delta)
+    targets = stage_targets(parent28, work / 'stage')
+
+    # The R027 graph: its source specs carry over verbatim (insertion
+    # order), resolved once here so the private plan can materialize them.
+    recipe27 = json.loads(r027_recipe_path().read_text())
+    resolved = resolve_all_sources(recipe27, decoded)
+    need(resolved.get('r025.dsp') == r027['dsp'],
+         'r025.dsp differs from the reconstructed R027 DSP image')
+    private = work / 'private'
+    private.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name, data in resolved.items():
+        path = private / _safe_name(name)
+        path.write_bytes(data)
+        paths[name] = path
+
+    # R027: only the release projection (the {build, inputs, outputs}
+    # slice of releases/r027.json -- the worker's field set).
+    r027_manifest = json.loads((ROOT / 'releases/r027.json').read_text())
+    _write_atomic(out / 'R027' / 'release.json',
+                 (json.dumps({k: r027_manifest[k] for k in ('build', 'inputs', 'outputs')},
+                             indent=2) + '\n').encode())
+
+    for build_id, _manifest_path, _flag in RELEASES:
+        result = targets[build_id]
+        target = result['expanded']
+        layer = emit_layer(delta, result, target, r027['main_expanded'])
+
+        # placement.json lands before the export: the layer's and the
+        # adapters' provenance anchors it, and export() resolves every
+        # provenance source against the repo root.
+        _write_atomic(out / build_id / 'placement.json', layer['placement_bytes'])
+
+        # The private plan: the R027 graph's sources verbatim (+ their
+        # materialized paths), the new adapters, and the derived layer
+        # last (dependency order: every referenced source appears earlier).
+        sources = {name: {**spec, 'path': str(paths[name])}
+                   for name, spec in recipe27['sources'].items()}
+        for name, adapter in layer['adapters'].items():
+            path = private / (_safe_name(name) + '.bin')
+            path.write_bytes(adapter['bytes'])
+            sources[name] = {'kind': 'adapter', 'sha256': sha(adapter['bytes']),
+                             'bytes': len(adapter['bytes']),
+                             'provenance': adapter['provenance'],
+                             'toolchain_sha256': adapter['toolchain_sha256'],
+                             'donor_holes': adapter['donor_holes'],
+                             'path': str(path)}
+        layer_name = f'{build_id}.main_expanded'
+        target_dir = work / 'targets'
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target_path = target_dir / (_safe_name(layer_name) + '.bin')
+        target_path.write_bytes(target)
+        sources[layer_name] = {
+            'kind': 'derived', 'sha256': sha(target), 'bytes': len(target),
+            'provenance': layer['layer_provenance'],
+            'operations': layer['operations'], 'path': str(target_path)}
+
+        dsp_path = target_dir / (_safe_name(f'{build_id}.dsp') + '.bin')
+        dsp_path.write_bytes(delta['dsp'])
+        plan = {
+            'release': build_id,
+            'inputs': result['manifest']['inputs'],
+            'sources': sources,
+            'images': {
+                # The R027 convention: the image is the derived layer.
+                'main_expanded': {
+                    'sha256': sha(target), 'bytes': len(target),
+                    'operations': [{'kind': 'copy', 'source': layer_name,
+                                    'offset': 0, 'bytes': len(target)}],
+                    'path': str(target_path)},
+                'dsp': {
+                    'sha256': sha(delta['dsp']), 'bytes': len(delta['dsp']),
+                    'operations': dsp_operations(delta['dsp'], r027['dsp'],
+                                                 GAIN.PATCHES),
+                    'path': str(dsp_path)},
+            },
+            'postprocess': {'main_tail': {'cutoff': TAIL_CUTOFF}},
+        }
+        recipe = EXPORT.export(plan, ROOT)
+
+        # Self-verify: the reference reconstruct sha-gates the emitted
+        # recipe against the manifest before a single byte is written.
+        outputs = result['manifest']['outputs']
+        images = REFERENCE.reconstruct(recipe, decoded)
+        need(sha(images['main_expanded']) == outputs['expanded_main_sha256'],
+             f'{build_id}: emitted recipe does not reconstruct to the manifest')
+        need(sha(images['dsp']) == outputs['dsp_sha256'],
+             f'{build_id}: emitted DSP does not reconstruct to the manifest')
+        need(sha(REFERENCE.compress_tail(images['main_expanded'], TAIL_CUTOFF))
+             == outputs['main_sha256'],
+             f'{build_id}: emitted staged MAIN does not reconstruct to the manifest')
+
+        _write_atomic(out / build_id / 'recipe.json',
+                     (json.dumps(recipe, separators=(',', ':')) + '\n').encode())
+        _write_atomic(out / build_id / 'release.json',
+                     (json.dumps({k: result['manifest'][k]
+                                  for k in ('build', 'inputs', 'outputs')},
+                                 indent=2) + '\n').encode())
+
+
+def main(argv=None) -> None:
+    """``python3 tools/build_recipes.py [--out web/recipes] [--work DIR]``.
+
+    Decodes both official OS files once (in memory; ``-I``-safe -- the
+    decode never leaves the process), then runs ``write_recipes``. With
+    no ``--work``, a private temp dir is created and consumed (deleted);
+    with ``--work``, the caller owns the directory and its intermediates
+    survive for inspection.
+    """
+    parser = argparse.ArgumentParser(
+        description='Emit the per-release browser recipes (sha-gated '
+                    'against the committed release manifests).')
+    parser.add_argument('--out', type=Path, default=ROOT / 'web' / 'recipes',
+                        help='recipe output root (default: web/recipes)')
+    parser.add_argument('--work', type=Path, default=None,
+                        help='intermediate work dir (default: a private '
+                             'temp dir, deleted after the run)')
+    args = parser.parse_args(argv)
+    owned = args.work is None
+    work = Path(args.work) if not owned else Path(tempfile.mkdtemp(prefix='dn2-recipes-'))
+    try:
+        dn2, dt2 = resolve_inputs()
+        decoded = {**REFERENCE.decode_official(dn2, 'dn2'),
+                   **REFERENCE.decode_official(dt2, 'dt2')}
+        write_recipes(args.out, decoded, work)
+    finally:
+        if owned:
+            shutil.rmtree(work, ignore_errors=True)
+    print(f'Wrote recipes to {args.out}')
+
+
+if __name__ == '__main__':
+    main()

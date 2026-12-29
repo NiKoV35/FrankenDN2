@@ -168,7 +168,12 @@ class ReferenceRealFilesTests(unittest.TestCase):
     def test_r027_recipe_reconstructs_to_manifest(self):
         decoded = {**REFERENCE.decode_official(DN2, 'dn2'),
                    **REFERENCE.decode_official(DT2, 'dt2')}
-        recipe = json.loads((ROOT / 'web/recipe.json').read_text())
+        # Either side of the emission commit's git mv (the generator's
+        # build_recipes.r027_recipe_path resolves the same way).
+        recipe_path = ROOT / 'web/recipes/R027/recipe.json'
+        if not recipe_path.is_file():
+            recipe_path = ROOT / 'web/recipe.json'
+        recipe = json.loads(recipe_path.read_text())
         release = json.loads((ROOT / 'releases/r027.json').read_text())
         images = REFERENCE.reconstruct(recipe, decoded)
         outputs = release['outputs']

@@ -1,4 +1,4 @@
-"""R028 reconstruction gate for ``tools/build_recipes.py``.
+"""R028 reconstruction + V1.x staging + emission gates for ``tools/build_recipes.py``.
 
 Gated class (skipUnless the official OS files and the machine-local m68k
 toolchain are present): the generator must rebuild the reviewed R028 base
@@ -14,6 +14,15 @@ equals the R027 DSP with exactly ``r028_sample_gain.PATCHES`` applied
 the fabricated R028 parent reproduces every ``releases/v1.x.json`` manifest
 (expanded + staged + the recipe tail-compression identity), and a tampered
 parent projection raises through the stage's own verification path.
+
+``RecipeOutputTests`` (Task 4, same gate, slow -- shared pipeline runs in
+setUpClass writing to a tmp dir): the emission pipeline's per-release
+recipes reconstruct (via ``tools/recipe_reference.py``) to every manifest's
+``expanded_main_sha256``/``dsp_sha256``/``main_sha256``; two pipeline runs
+are byte-identical (review focus 5, determinism); the generator places
+``web/recipes/R027/release.json`` but never ``web/recipes/R027/recipe.json``
+(the ``git mv`` in the emission commit places that), and the relocated R027
+recipe is content-identical against the manifest gate in either location.
 
 Ungated class: ``resolve_inputs`` fails fast on a wrong official file
 (sha256 + bytes, message naming the file) using a dummy workspace -- no
@@ -51,6 +60,18 @@ needs_inputs = unittest.skipUnless(
     'official OS files or m68k toolchain absent')
 
 _BUNDLE = None
+_DECODED = None
+
+
+def decoded_files():
+    """The decoded official sections, once per session (~8 s per file; every
+    gated class -- reconstruct, staging, emission -- consumes the same pair)."""
+    global _DECODED
+    if _DECODED is None:
+        dn2, dt2 = BUILD.resolve_inputs()
+        _DECODED = {**BUILD.REFERENCE.decode_official(dn2, 'dn2'),
+                    **BUILD.REFERENCE.decode_official(dt2, 'dt2')}
+    return _DECODED
 
 
 def bundle():
@@ -60,10 +81,7 @@ def bundle():
     if _BUNDLE is None:
         work = Path(tempfile.mkdtemp(prefix='dn2-task2-'))
         atexit.register(shutil.rmtree, work, ignore_errors=True)
-        dn2, dt2 = BUILD.resolve_inputs()
-        decoded = {**BUILD.REFERENCE.decode_official(dn2, 'dn2'),
-                   **BUILD.REFERENCE.decode_official(dt2, 'dt2')}
-        r027 = BUILD.reconstruct_r027(decoded)
+        r027 = BUILD.reconstruct_r027(decoded_files())
         parent = BUILD.fabricate_r027_parent(work, r027)
         r028 = BUILD.build_r028(work / 'build', parent)
         _BUNDLE = (r027, parent, r028)
@@ -227,6 +245,95 @@ class StageTargetsTests(unittest.TestCase):
             BUILD.stage_targets(tampered, out)
         # The refusal fires before any staged output is written anywhere.
         self.assertEqual(list(out.rglob('main-os.bin')), [])
+
+
+@needs_inputs
+class RecipeOutputTests(unittest.TestCase):
+    """Task 4: the emission pipeline, gated against the committed manifests.
+
+    One shared pipeline run in setUpClass (official files + toolchain; the
+    decode is cached session-wide). Note for the exporter's provenance gate:
+    ``export()`` resolves ``web/recipes/<build>/placement.json`` against the
+    repo root, so these tmp-dir runs read the placement records written by
+    the first real run (on disk from Step 4 onward, committed thereafter).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.work = Path(tempfile.mkdtemp(prefix='dn2-task4-'))
+        atexit.register(shutil.rmtree, cls.work, ignore_errors=True)
+        cls.decoded = decoded_files()
+        cls.out = cls.work / 'out'
+        BUILD.write_recipes(cls.out, cls.decoded, cls.work / 'run')
+
+    def _manifest(self, build_id):
+        for bid, path, _flag in BUILD.RELEASES:
+            if bid == build_id:
+                return json.loads((ROOT / path).read_text())
+        raise AssertionError(f'unknown build {build_id}')
+
+    def test_emitted_recipes_reconstruct_to_manifests(self):
+        for build_id, _path, _flag in BUILD.RELEASES:
+            recipe = json.loads(
+                (self.out / build_id / 'recipe.json').read_text())
+            outputs = self._manifest(build_id)['outputs']
+            images = BUILD.REFERENCE.reconstruct(recipe, self.decoded)
+            self.assertEqual(BUILD.sha(images['main_expanded']),
+                             outputs['expanded_main_sha256'], build_id)
+            self.assertEqual(BUILD.sha(images['dsp']),
+                             outputs['dsp_sha256'], build_id)
+            self.assertEqual(
+                BUILD.sha(BUILD.REFERENCE.compress_tail(
+                    images['main_expanded'], BUILD.TAIL_CUTOFF)),
+                outputs['main_sha256'], build_id)
+            # The generator never places the R027 recipe: only its
+            # release.json projection is generator-written (the git mv in
+            # the emission commit places recipe.json; ruling 1).
+            self.assertFalse((self.out / 'R027' / 'recipe.json').exists())
+
+    def test_recipes_are_deterministic(self):
+        """Review focus 5: a second pipeline run is byte-identical."""
+        out2 = self.work / 'out-2'
+        BUILD.write_recipes(out2, self.decoded, self.work / 'run-2')
+        rel = ['R027/release.json'] + [f'{b}/{f}' for b, _p, _f in BUILD.RELEASES
+                                       for f in ('recipe.json', 'release.json',
+                                                 'placement.json')]
+        for rel_path in rel:
+            self.assertEqual(BUILD.sha((self.out / rel_path).read_bytes()),
+                             BUILD.sha((out2 / rel_path).read_bytes()),
+                             rel_path)
+
+    def test_r027_relocation_is_content_identical(self):
+        """The git-mv placement invariant, in either repo state.
+
+        Pre-move (web/recipe.json present, web/recipes/R027/recipe.json
+        absent -- the generator never writes it): the recipe at the old
+        location gates against the manifest. Post-move: the recipe at the
+        new location gates identically; when both exist, their sha256 must
+        match (the move changes nothing else).
+        """
+        manifest = json.loads((ROOT / 'releases/r027.json').read_text())
+        release = json.loads(
+            (ROOT / 'web/recipes/R027/release.json').read_text())
+        self.assertEqual(release,
+                         {k: manifest[k] for k in ('build', 'inputs', 'outputs')})
+        moved = ROOT / 'web/recipes/R027/recipe.json'
+        original = ROOT / 'web/recipe.json'
+        self.assertTrue(moved.exists() or original.exists(),
+                        'R027 recipe missing from both locations')
+        if moved.exists() and original.exists():
+            self.assertEqual(BUILD.sha(moved.read_bytes()),
+                             BUILD.sha(original.read_bytes()))
+        recipe = json.loads((moved if moved.exists() else original).read_text())
+        outputs = manifest['outputs']
+        images = BUILD.REFERENCE.reconstruct(recipe, self.decoded)
+        self.assertEqual(BUILD.sha(images['main_expanded']),
+                         outputs['expanded_main_sha256'])
+        self.assertEqual(BUILD.sha(images['dsp']), outputs['dsp_sha256'])
+        self.assertEqual(
+            BUILD.sha(BUILD.REFERENCE.compress_tail(
+                images['main_expanded'], BUILD.TAIL_CUTOFF)),
+            outputs['main_sha256'])
 
 
 if __name__ == '__main__':
