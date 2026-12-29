@@ -1,6 +1,8 @@
 # FrankenDN2 website + in-browser V1.x builder — design
 
-Date: 2026-12-29 · Branch: `V1.4-patching-website` · Status: draft pending builder-check + owner approval
+Date: 2026-12-29 · Branch: `V1.4-patching-website` · Status: builder-checked 2026-12-29 ("nothing important
+left" — a fresh build-systems reviewer verified the load-bearing assumptions against the committed repo);
+pending owner approval
 
 ## Intent and why
 
@@ -87,22 +89,36 @@ plus the manifest fields the worker needs (`build`, `inputs.{dn2,dt2}.{sha256,by
 
 Composition per release, all on the R028 base:
 
-- **R028 base reconstruction.** The R027 recipe (`web/recipe.json`, 2945 sources) already reconstructs the
-  R02x base from the official files + reviewed sources. Reuse its source set for the shared base; express
-  the R027→R028 delta (MAIN edits: popup/persistence/gain; DSP `1b858714…`→`ae315fc0…`) by walking
-  `releases/r028.json` + the public-bank specs (read-only). **Fallback** for any step that is not
-  byte-expressible: embed the reviewed R028 base output as an `adapter` source with native-build provenance
-  (`toolchain_sha256`), exactly the SEM-kernel-adapter model already in the recipe. Either way the sha gate
-  below decides — the generator emits nothing unverified.
-- **V1.x mod layer.** Walk the committed spec chain per release (`port/mods/specs.py` SPECS_V10/V11/V12/V13
-  + `specs_v11/`/`specs_v12/`/`specs_v13/` + each `SOURCE.json` pin): every spec edit (VA, stock bytes,
+- **R028 base reconstruction.** The R027 recipe (`web/recipe.json`, 2945 sources, ~9.3 MB) already
+  reconstructs the R02x base from the official files + reviewed sources; reuse its source set for the
+  shared base. The R027→R028 delta is fully committed and small — builder-check verified 2026-12-29:
+  `port/sampler-fixes/tree/scripts/r028_browser_open_reset.py` (two MAIN edits + two small `.S` helpers)
+  and `r028_sample_gain.py` (three 16-bit scalar patches onto the R027 recipe's DSP image,
+  `1b858714…`→`ae315fc0…`) — every step is byte-expressible as `copy`/`scalar`/`adapter` ops. The
+  `adapter` model only ever carries our own compiled code (the SEM-kernel precedent), never Elektron
+  sections; embedding a whole R028 base output as a "fallback" is explicitly rejected (it would violate
+  the never-commit constraint) and unnecessary. The sha gates (`releases/r028.json`, `v1.*.json`) prove it.
+- **Generation is local + committed; CI only stages.** Reconstructing any target needs the official OS
+  sections, which are never committed (they live in the owner's workspace). So `tools/build_recipes.py`
+  runs on this machine, emits `web/recipes/<R>/recipe.json` + `release.json`, and those are **committed**
+  (the 9.3 MB `web/recipe.json` is the precedent; `tools/export_browser_recipe.py` is the existing export
+  pattern). `tools/build_site.py` / `.github/workflows/pages.yml` stage them — the Pages workflow can never
+  regenerate recipes. Weight note: ~5 staged recipes ≈ 45 MB of JSON (gzips well; Pages handles it) — the
+  real weight of the self-contained-per-release model, accepted.
+- **V1.x mod layer.** Walk the committed spec chain per release exactly as the committed wrappers wire it
+  (builder-check verified the names: `port/mods/specs.py` exposes `SPECS` (V1.0) and `SPECS_V12`; there is
+  no `SPECS_V10` and no `specs_v12/` directory — V1.2 = `SPECS_V12` + `specs_v11.SPECS_V11`, V1.3 adds
+  `specs_v13.SPECS_V13`; `build_v1.py`/`build_v11.py`/`build_v12.py`/`build_v13.py` are authoritative):
+  every spec edit (VA, stock bytes,
   patch bytes) becomes operations (`copy` from firmware/adapter sources, `scalar` for stamps/counts); chunk
   blobs (directjump, midiarp, reloadconfirm, lfolength, sysmeter; groupsep/uileds/sampfix code) become
   `adapter` sources with their spec pins as provenance; the chunk map, copier table, bootstrap-jmp retarget
   and stamp become `copy`/`scalar` operations at their receipt-verified VAs (the numbers already asserted by
   `tests/test_v13_stage.py` and friends).
-- **`postprocess.main_tail`**: per-release cutoff profile from the stage receipts → the worker's existing
-  `compressMainTail` (aPLib) compresses the expanded tail, exactly as for R027.
+- **`postprocess.main_tail`**: one shared cutoff constant, not per-release profiles — builder-check
+  verified: `port/mods/image.py` fixes `CUT − BASE = 0x2FAF54` (3,124,052), identical to the R027 recipe's
+  `postprocess.main_tail.cutoff`, and the V1.x stage recompresses at that same constant. The generator
+  emits it for every release; the worker's existing `compressMainTail` (aPLib) does the rest.
 - **Ground truth**: every emitted recipe must reproduce its manifest's `expanded_main_sha256` and
   `dsp_sha256` (and the staged `main_sha256` after tail compression) — see Tests.
 
@@ -123,7 +139,9 @@ Composition per release, all on the R028 base:
 
 - New `index.html` / `style.css` / `app.js` implementing design v2 (transcribed): topbar (FRANKEN**DN2**
   wordmark with teal accent, nav Home/Builder/Sources & licences/GitHub↗) · intro (goal, six sample Machines
-  chips, "local / verified / reversible" chips) · builder · sources & licences · footer.
+  chips, "local / verified / reversible" chips) · builder · sources & licences · footer. All spinner/
+  progress CSS lives in `style.css` (the current CSP — `default-src 'none'; style-src 'self'` — forbids
+  inline styles).
   Palette tokens: bg `#0e1116`, panel `#11151b`, border `#1e242c`/`#2a323d`, text `#e8eaed`, muted `#9aa4b2`,
   dim `#5c6672`, accent `#00afa7` (button text `#04211e` for contrast). System font stack, no web fonts.
   `<meta name="color-scheme" content="dark">`, CSP + referrer metas preserved. Responsive: builder columns
@@ -165,26 +183,36 @@ Composition per release, all on the R028 base:
 ### 5. Tests
 
 - **Reference reconstruct (the real gate)**: a Python reference implementation of the recipe semantics
-  (`copy`/`fill`/`scalar` linear reconstruction + source kinds) in `tests/` (or `tools/`, imported by tests):
-  for each release, `reconstruct(recipe, decoded official sections)` must equal the manifest's
-  `expanded_main_sha256` and `dsp_sha256`; with the tail profile applied + aPLib (reuse the native aPLib via
-  the existing tooling or a Python reference), the staged `main_sha256` must match too. Gated on
-  `DN2_WORKSPACE` official-file availability, like `tests/test_v13_stage.py`'s real-parent pattern. This
-  proves the emitted recipes before any browser runs them; the worker's own sha verify is the second gate.
+  (`copy`/`fill`/`scalar` linear reconstruction + source kinds) in `tests/`, gated on `DN2_WORKSPACE`
+  official-file availability with the `skipIf` pattern of `tests/test_v13_stage.py`: for each release,
+  `reconstruct(recipe, decoded official sections)` must equal the manifest's `expanded_main_sha256` and
+  `dsp_sha256`; applying the shared tail cutoff + aPLib — the committed Python reference
+  `port/tools/dnfw/src/dnfw/codec/aplibpack.py`, what `dnfw.container.section.compress` itself uses —
+  must reproduce the staged `main_sha256` natively. No `r028-p2` and no native build needed (builder-check
+  verified: that directory does not exist on this machine): the generator and this test rebuild R028 from
+  the committed recipe graph + committed delta scripts, gated against committed manifest hashes; the only
+  toolchain touch is `m68k-linux-gnu-gcc` (present) assembling the two R028 helper `.S` blobs once. The
+  worker's own sha verify is the second gate.
 - **Site-build test**: `tools/build_site.py` stages all four releases + R027; identity checks pass; no
   firmware input/output ever lands in the staged tree.
-- **Worker generalization**: node v26 is available — a node-based test runs `applyRecipe`'s reconstruct
-  semantics against a fixture recipe (and the R027 recipe as regression); the full browser flow gets a
-  manual check on the localhost server (`docs/browser.md`-style instructions).
+- **Worker generalization**: node v26.13.1 is available and the repo already has a `tools/*.mjs` test
+  pattern run by `pages.yml` — the node test (reconstruct semantics against a fixture recipe + the R027
+  recipe as regression) lives in `tools/`; the full browser flow gets a manual check on the localhost
+  server (`docs/browser.md`-style instructions).
 - Full suite (`DN2_WORKSPACE=/Users/nikov/IA python3 -m pytest tests/ tools/ -q`) green before each commit.
 
 ## What's left to the builder
 
-- The exact operation layout for the R028 base delta vs adapter embedding (both sha-gated; pick per step).
-- Per-release `postprocess.main_tail` cutoff profiles (from stage receipts; the R027 profile is the pattern).
-- The shape of the generated per-release site data file (features/donor tags) — keep it generated, committed,
-  and diffable.
-- Whether the node test lives in `tests/` (pytest-wrapped) or `tools/` — follow the repo's existing pattern.
+- The exact operation layout within each emitted recipe (sha-gated either way; follow the R027 recipe's
+  conventions).
+- The shape of the generated per-release site data file (features/donor tags) — keep it generated,
+  committed, and diffable.
+
+Settled by the builder-check (2026-12-29): the R028 delta is byte-expressible from the committed scripts
+(no adapter fallback needed); the tail cutoff is one shared constant (`0x2FAF54`); the node test lives in
+`tools/` and the reference reconstruct in `tests/`; no `r028-p2` needed; `v1.1d.json` carries
+`build: "V1.1"`, matching the dropdown label plan; all four V1.x manifests carry every field the worker
+needs.
 
 ## Calls I made (owner can veto any)
 
