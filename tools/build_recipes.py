@@ -374,11 +374,24 @@ def fabricate_r028_parent(work: Path, r028: dict) -> Path:
     """Write the R028 parent directory ``build_dn2_v1_mods._verify_parent``
     accepts: the staged ``main-os.bin``, the ``expanded/`` projection and
     the R028 receipt (``build``, ``main_sha256`` and ``boot_tail`` -- every
-    field computed from the reconstruction)."""
+    field computed from the reconstruction).
+
+    Also write empty ``ram_map.txt`` and ``fn_new_map.txt`` and an empty
+    ``copies`` table in the receipt so ``scan.plan()`` accepts the parent.
+    Ruling B3 equivalence: the placement is append-only past ``BASE +
+    len(image)``; the image is sha-gated identical to the real R028
+    expanded; exclusion bands only shape the CLEAN set, which feeds overlap
+    checks that cannot fire for an append layout. Emptiness is provably
+    sufficient for plan() acceptance.
+    """
     parent = work / 'r028-parent'
     (parent / 'expanded').mkdir(parents=True, exist_ok=True)
     (parent / 'main-os.bin').write_bytes(r028['staged'])
     (parent / 'expanded' / 'main-os.bin').write_bytes(r028['expanded'])
+    receipt = dict(r028['receipt_doc'])
+    receipt['copies'] = []  # empty for scan.plan() equivalence (ruling B3)
     (parent / 'build-receipt.json').write_text(
-        json.dumps(r028['receipt_doc'], indent=2) + '\n')
+        json.dumps(receipt, indent=2) + '\n')
+    (parent / 'ram_map.txt').write_text('')
+    (parent / 'fn_new_map.txt').write_text('')
     return parent

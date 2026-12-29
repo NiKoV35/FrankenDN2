@@ -146,6 +146,32 @@ class BuildR028Tests(unittest.TestCase):
         self.assertEqual(expanded, r028['expanded'])
         self.assertEqual(receipt['build'], 'R028')
 
+    def test_fabricated_r028_parent_passes_placement_scan(self):
+        """Fix round 1: the fabricated parent must satisfy scan.plan().
+
+        Emptiness equivalence (ruling B3): placement is append-only past
+        BASE+len(image), and the image is sha-gated identical to the real
+        R028 expanded; exclusion bands only shape the CLEAN set, which
+        feeds overlap checks that cannot fire for an append layout. So
+        empty copies/maps are provably sufficient for plan() acceptance.
+        """
+        _, _, r028 = bundle()
+        work = Path(tempfile.mkdtemp(prefix='dn2-task2-scan-'))
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        parent = BUILD.fabricate_r028_parent(work, r028)
+        # scan.py does its own sys.path insertion of its directory.
+        scan = _load('scan_task2', ROOT / 'port/mods/scan.py')
+        image = scan.v1_image.expand(parent)
+        needs = [('copier', 128), ('chunk_a', 4096)]
+        placed = scan.plan(parent, needs)
+        anchor = (BUILD.BASE + len(image) + 3) & ~3
+        self.assertEqual(placed['copier'], (anchor, 128))
+        self.assertEqual(placed['chunk_a'], ((anchor + 128 + 3) & ~3, 4096))
+        # Extents contiguous and 4-aligned.
+        self.assertEqual(placed['copier'][0] % 4, 0)
+        self.assertEqual(placed['chunk_a'][0] % 4, 0)
+        self.assertEqual(placed['chunk_a'][0], placed['copier'][0] + 128)
+
 
 if __name__ == '__main__':
     unittest.main()
