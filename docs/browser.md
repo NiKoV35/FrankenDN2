@@ -65,6 +65,9 @@ python3 tools/build_site.py --out build/site
 python3 -m http.server 8000 --directory build/site --bind 127.0.0.1
 ```
 
+`tools/build_site.py` refuses an existing output directory, so a second run
+fails: remove `build/site` first, or point `--out` at a fresh directory.
+
 Open `http://127.0.0.1:8000`. Building from a `file://` page is unsupported;
 file verification requires HTTPS or localhost. `tools/build_site.py` stages
 `web/` — the pages, `site-data.json`, the codec and the per-release recipes —
@@ -127,7 +130,10 @@ committed V1.x staging code, and re-emits every release through the reviewed
 exporter, self-verified against the manifests by the reference reconstruct
 before it is written to `web/recipes/<R>/`. The emitted recipes are reviewed
 like any other change and committed; the firmware inputs and outputs stay in
-your workspace.
+your workspace. Regeneration is toolchain-pinned: `placement.json` records the
+sha256 of the machine-local binutils binaries under `.toolchain/binutils-build`,
+so regenerating on a different machine fails loudly at the exporter's
+provenance gate until the new `placement.json` is committed.
 
 The browser reconstructs the same pinned result as the
 [native source build](../README.md#build). The [publication guide](publication.md)

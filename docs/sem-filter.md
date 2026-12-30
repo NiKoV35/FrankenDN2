@@ -87,8 +87,10 @@ remains the stable target.
 ## Building
 
 The [FrankenDN2 browser patcher](https://nikov35.github.io/FrankenDN2/)
-builds R027 from your official DN2 OS 1.11 and DT2 OS 1.16 files. Two small
-tables are computed locally from your DN2 OS during that build: the graph's
+builds R027 from your official DN2 OS 1.11 and DT2 OS 1.16 files — built
+through its generalized engine, not the site's release dropdown (R027 is a
+legacy target; see the [browser builder docs](browser.md#r027-legacy-target)).
+Two small tables are computed locally from your DN2 OS during that build: the graph's
 log-cutoff table, from the DN2's own cutoff curve, and the TYPE icons, from the
 stock TYPE icons. The published recipe contains only the formulas, not those
 values.
