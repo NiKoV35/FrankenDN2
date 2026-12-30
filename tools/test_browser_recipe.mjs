@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { applyRecipe, sha256 } from '../web/recipe.js';
+import { readFile } from 'node:fs/promises';
+import { applyRecipe, sha256, supportedBuild } from '../web/recipe.js';
 import { generateOriginal, computeFromFirmware } from '../web/generated.js';
 
 globalThis.crypto ??= webcrypto;
@@ -63,3 +64,51 @@ fromAdapter.sources.planes_input = { kind: 'adapter', base64: Buffer.from(words)
 fromAdapter.sources.planes.input.offset = 0;
 await assert.rejects(applyRecipe(fromAdapter, computedInput), /Computed input must be an official OS section/);
 console.log('Browser recipe input, bounds, provenance-bound operation and generator checks passed');
+
+// supportedBuild replaces the old hardcoded release allowlist: R0xx + V1.x formats only.
+for (const build of ['R027', 'R012', 'V1.0', 'V1.1', 'V1.2', 'V1.3']) {
+  assert.equal(supportedBuild(build), true, `supportedBuild(${build})`);
+}
+for (const build of ['V1.1d', 'R999', 'V2', '', '../V1.3']) {
+  assert.equal(supportedBuild(build), false, `supportedBuild(${JSON.stringify(build)})`);
+}
+assert.equal(supportedBuild(null), false);
+
+// Structural regressions over the committed recipes (field-level; no firmware decoding).
+const SOURCE_KINDS = new Set(['firmware', 'adapter', 'generated', 'computed', 'derived']);
+const OPERATION_KINDS = new Set(['copy', 'fill', 'scalar']);
+const loadCommitted = async rel => JSON.parse(await readFile(new URL(rel, import.meta.url), 'utf8'));
+function assertCommittedStructure(recipe, expectedRelease) {
+  assert.equal(recipe.schema, 1);
+  assert.equal(recipe.release, expectedRelease);
+  for (const [name, source] of Object.entries(recipe.sources)) {
+    assert.ok(SOURCE_KINDS.has(source.kind), `source ${name}: unsupported kind ${source.kind}`);
+    if (source.kind === 'adapter') {
+      assert.ok(source.provenance?.length, `adapter ${name}: empty provenance`);
+      assert.ok(source.toolchain_sha256, `adapter ${name}: missing toolchain_sha256`);
+    }
+    if (['derived', 'computed', 'generated'].includes(source.kind)) {
+      assert.ok(source.provenance?.length, `${source.kind} source ${name}: empty provenance`);
+    }
+    for (const op of source.operations || []) {
+      assert.ok(OPERATION_KINDS.has(op.kind), `source ${name}: unsupported operation kind ${op.kind}`);
+    }
+  }
+  for (const [name, image] of Object.entries(recipe.images)) {
+    let total = 0;
+    for (const op of image.operations) {
+      assert.ok(OPERATION_KINDS.has(op.kind), `image ${name}: unsupported operation kind ${op.kind}`);
+      total += op.bytes;
+    }
+    assert.equal(total, image.bytes, `image ${name}: operation byte sum`);
+  }
+}
+assertCommittedStructure(await loadCommitted('../web/recipes/R027/recipe.json'), 'R027');
+for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3']) {
+  const recipe = await loadCommitted(`../web/recipes/${build}/recipe.json`);
+  const release = await loadCommitted(`../web/recipes/${build}/release.json`);
+  assert.equal(release.build, recipe.release);
+  assert.deepEqual(recipe.inputs, release.inputs);
+  assertCommittedStructure(recipe, release.build);
+}
+console.log('Release-driven engine gate and committed-recipe structural regressions passed');

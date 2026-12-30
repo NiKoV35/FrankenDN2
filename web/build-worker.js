@@ -1,5 +1,5 @@
 import { unpackOfficial, packFirmware, compressMainTail } from './firmware-codec.js';
-import { applyRecipe, verify, sha256 } from './recipe.js';
+import { applyRecipe, verify, sha256, supportedBuild } from './recipe.js';
 
 let building = false;
 const update = (message, progress) => postMessage({ type: 'progress', message, progress });
@@ -10,9 +10,10 @@ async function readJSON(name) {
   return response.json();
 }
 
-async function build(inputs) {
-  const release = await readJSON('release.json');
-  if (release.build !== 'R027') throw new Error('Unsupported browser release');
+async function build(releaseId, inputs) {
+  if (!supportedBuild(releaseId)) throw new Error('Unsupported browser release');
+  const release = await readJSON(`recipes/${releaseId}/release.json`);
+  if (release.build !== releaseId) throw new Error('Unsupported browser release');
   const files = {}, decoded = {};
   for (const [index, name] of ['dn2', 'dt2'].entries()) {
     if (!(inputs?.[name] instanceof ArrayBuffer)) throw new Error(`Select the ${name.toUpperCase()} OS file`);
@@ -22,7 +23,7 @@ async function build(inputs) {
     decoded[name] = await unpackOfficial(files[name]);
   }
   update('Reading reviewed build recipe', 25);
-  const recipe = await readJSON('recipe.json');
+  const recipe = await readJSON(`recipes/${releaseId}/recipe.json`);
   if (recipe.release !== release.build) throw new Error('Recipe release differs from manifest');
   for (const name of ['dn2', 'dt2']) {
     if (recipe.inputs[name]?.sha256 !== release.inputs[name].sha256 ||
@@ -62,7 +63,7 @@ self.onmessage = async ({ data }) => {
   }
   building = true;
   try {
-    await build(data.inputs);
+    await build(data.release, data.inputs);
   } catch (error) {
     postMessage({ type: 'error', message: error instanceof Error ? error.message : 'Build failed' });
   } finally {

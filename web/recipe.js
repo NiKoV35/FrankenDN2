@@ -10,6 +10,11 @@ export async function verify(bytes, identity, label) {
       await sha256(bytes) !== identity.sha256) throw new Error(`${label}: identity mismatch`);
 }
 
+// Supported builds: R0xx releases and V1.x builder targets; R9xx-style shapes are rejected.
+export function supportedBuild(build) {
+  return typeof build === 'string' && (/^R0\d{2}$/.test(build) || /^V1\.\d+$/.test(build));
+}
+
 function integer(value, label) {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid ${label}`);
   return value;
@@ -43,7 +48,7 @@ function reconstruct(spec, sources) {
 }
 
 export async function applyRecipe(recipe, decoded, progress = () => {}) {
-  if (recipe.schema !== 1 || !['R012', 'R013', 'R014', 'R020', 'R022', 'R027'].includes(recipe.release)) throw new Error('Unsupported build recipe');
+  if (recipe.schema !== 1 || !supportedBuild(recipe.release)) throw new Error('Unsupported build recipe');
   const sources = new Map();
   for (const [name, spec] of Object.entries(recipe.sources)) {
     let bytes;
