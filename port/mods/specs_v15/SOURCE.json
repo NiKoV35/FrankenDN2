@@ -1,0 +1,94 @@
+{
+  "origin": "dnfw",
+  "dnfw_commit": "3e0a73f931d70447a13f8d573213a7d2d0f2f012",
+  "dnfw_repo": "~/IA/repos/dnfw",
+  "files": {
+    "lfowaves.json": {
+      "sha256": "f6edc2c39aa3897a58fdef706d8a4adf9e586acdf09acc8cc1373ed31caedf44",
+      "source": "src/dnfw/mods/lfowaves_code.json @ 3e0a73f931d70447a13f8d573213a7d2d0f2f012 via the deterministic conversion port/mods/src/lfowaves/convert_lfowaves.py"
+    }
+  },
+  "notes": "V1.5 lfowaves spec: dnfw's seven new LFO waveforms (STEP, PULS, NOIS, TRAP, WTB1-3) with waveform-derived glyphs and three default wavetables, renamed SPH controls STPS/WDTH/TYPE/SLOP/POS. Approach A: the hardware-passed upstream blob is placed byte-identical at its assembled VAs. The conversion replicates upstream edits() filtering (27 kept / 6 dropped) and bakes the six parameter-table fills from the pristine official image (4*count B per fill, unconditional overwrite). One further site-adaptive byte: the getShortName replay's bound immediate, retargeted to the R028 parent's widened #368 (see getshortname_adaptation). `what` fields are the conversion's addition (upstream carries none); guards cover the six fill sites (28 B each) + the getShortName site.",
+  "upstream_pins": {
+    "src/dnfw/mods/lfowaves_code.json": {
+      "sha256": "c907312ec952db27b169bf262145b8a3644221bed828fcbffc651f9743075415",
+      "head_verified": true
+    },
+    "src/dnfw/mods/lfowaves.py": {
+      "sha256": "68fde5360b78ee667ae1fd67db8d5f8fe8f9f449042de5c4012c94c330ddde99",
+      "head_verified": true
+    },
+    "src/dnfw/mods/platform_code.json": {
+      "sha256": "b176506115f1e605ef486180e2e62cc879d964ba424cebbff9e1477603dbfdb7",
+      "head_verified": true
+    }
+  },
+  "conversion": {
+    "script": "port/mods/src/lfowaves/convert_lfowaves.py",
+    "official_os_sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0",
+    "parent_expanded_sha256": "a91fcb8d4e501ebb0897c3d914c9cd2c7aa4fc54785fe5d02026db4f22ea33d8",
+    "resolved_blob_sha256": "042c27cadf0ed94ce2737fc806a88bc2d245bc4264f7e97c28f89d9fbc61ead7",
+    "replay_va": "0x46780a76",
+    "edit_split": {
+      "kept": 27,
+      "dropped": 6
+    },
+    "dropped_edits": [
+      {
+        "va": 1073743167,
+        "caught_by": "start-up call",
+        "new_bytes": 7
+      },
+      {
+        "va": 1076688172,
+        "caught_by": "copy stub",
+        "new_bytes": 3
+      },
+      {
+        "va": 1076688176,
+        "caught_by": "copy stub",
+        "new_bytes": 22
+      },
+      {
+        "va": 1076688200,
+        "caught_by": "copy stub",
+        "new_bytes": 2
+      },
+      {
+        "va": 1076688203,
+        "caught_by": "copy stub",
+        "new_bytes": 10
+      },
+      {
+        "va": 1076688214,
+        "caught_by": "copy stub",
+        "new_bytes": 4
+      }
+    ],
+    "fill_semantics": "4*count bytes per fill (28 B, count=7 longwords) from the pristine section-3 image (upstream apply()); unconditional overwrite -- the placeholders at offsets 1092/1148/1372 are non-zero self-pointers, not zeros (2026-12-30 ruling)",
+    "fills_prebake_hex": {
+      "1092": "00000000000000000000000000000000000000000000000000000000",
+      "1148": "00000000000000000000000000000000000000000000000000000000",
+      "1204": "00000000000000000000000000000000000000000000000000000000",
+      "1260": "00000000000000000000000000000000000000000000000000000000",
+      "1316": "00000000000000000000000000000000000000000000000000000000",
+      "1372": "00000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "getshortname_adaptation": {
+    "official_site_hex": "202f00080c8000000141",
+    "parent_site_hex": "202f00080c8000000170",
+    "upstream_stock_hex": "202f00080c8000000141",
+    "blob_replay_va": "0x46780a76",
+    "reason": "the R028 parent (not stock section 3) widened getShortName's bound immediate #321 -> #368 as part of its name-table relocation (0x401F7F94 -> 0x47A58000; the same 41->70 pattern appears at 0x400174DB/0x400365D5). The upstream blob's replay copies the stock #321 sequence: placed unpatched, the hook would silently revert the widening for ids 322..368 on the hooked path (names -> default). The conversion retargets the site edit's stock/guard to the parent's bytes and patches the replay in place (1 B, same length) so the hook reproduces the parent's current instructions -- upstream's own docstring sanctions editing the replayed copy for bound-widening mods; same site-adaptive category as the fill bakes (design \u00a72). The hook dispatch {81,91,101,327} -> label path is bound-agnostic; the blob's only absolute stock reference is the replay jmp 0x400372E4 (valid on the parent)."
+  },
+  "verification": {
+    "S1_edit_sites": "clean -- 26/26 stock edits' bytes == R028 parent; the getShortName site pinned on both sides and retargeted (getshortname_adaptation)",
+    "S2_ram_claims": "clean -- no ram_map.txt/fn_new_map.txt claim inside 0x46740000-0x4678ffff",
+    "S3_fill_sites": "clean -- official == parent at all 6 fill sites (4*count B each)",
+    "S4_state_init": "CONTRACT HOLDS -- no stage-side zero-fill extent needed. Evidence (objdump of the baked 2,740 B blob at 0x46780000): (1) TILE 0x46750000 (784 B): the glyph path for wave index >= 7 branches inline into the tile renderer at 0x4678095A (cmpil #7,%d5 / bccs at 0x4678094E); the renderer writes each 112 B tile (moveal #0x46750000,%a2 + a 28-iteration store loop movel %d0,%a2@+/@- through the call table at 0x4678055C) before the UI can read it -- reads always follow writes. (2) NOIS 0x46740000 (8 KiB): the LFO eval routine at 0x46780640 reads the per-LFO state words at entry but self-corrects garbage -- bounds checks against the -32/31 step range, clrl %d3 when out of range, and an immediate clean write-back (movel %d4,%a2@; movel %d3,%a2@(4)) -- so at worst one wrong noise sample on first use after power-on. (3) The renderer explicitly clears the two scratch words 0x46741FF8/0x46741FFC (the last NOIS slot's longwords) on every render.",
+    "S5_split": "clean -- 27 kept / 6 dropped (1 start-up call + 5 copy stub; the cave range caught none)",
+    "replay": "getShortName replay appears exactly once at 0x46780a76",
+    "ram_audit_facts": "The R028 parent's runtime claims sit far above the lfowaves RAM window 0x46740000-0x4678FFFF: build-receipt runtime_limit 0x47AD0000; nearest runtime claim 0x47A5E304 (WERP patch), pool/pool-lock references at 0x47A62xxx-0x47A63xxx; fn_new_map.txt max 0x47A636AC -- all at or above the 0x47A58000 SCRATCH/WERP reservation region. Verified 2026-12-30 against /Users/nikov/IA/build/r028-p2/expanded/build-receipt.json; the live S2 gate scans ram_map.txt + fn_new_map.txt on every run."
+  }
+}
