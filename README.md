@@ -13,6 +13,13 @@ build.py` (with your official OS files) builds it and gates it against
 confirmed on hardware and working fine"). Its owner-executed verification
 protocol is the [V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
 
+**V1.4 (rc) is awaiting hardware confirmation** — V1.3 plus `plockfix`, the
+fix for the parameter-lock screen escape (the screen leaving p-lock mode
+while a trig pad is held, on all pages and machines, introduced in the V1.1
+line). Its owner-executed verification protocol is the
+[V1.4 hardware protocol](docs/releases/v1.4-hardware-protocol.md); on
+confirmation the default `--target` switches to V1.4 (its own commit).
+
 ## What's in V1.3
 
 V1.3 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
@@ -47,7 +54,8 @@ byte-for-byte against its committed manifest.
 | **V1.0** | [v1.0.json](releases/v1.0.json) | rc · hardware confirmation pending |
 | **V1.1** (V1.1d) | [v1.1d.json](releases/v1.1d.json) | hardware-confirmed 2026-12-28 |
 | **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
-| **V1.3** | [v1.3.json](releases/v1.3.json) | **current release** · default `--target` · hardware-confirmed 2026-12-29 |
+| **V1.3** | [v1.3.json](releases/v1.3.json) | **current release** · default `--target` · hardware-confirmed 2026-12-29 · preferred recovery medium for V1.4 |
+| **V1.4** | [v1.4.json](releases/v1.4.json) | rc · hardware confirmation pending · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.

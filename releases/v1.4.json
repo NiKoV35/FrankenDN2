@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.4",
+  "status": "rc",
+  "date": "2026-12-30",
+  "stable_baseline": "R028",
+  "previous_stable": "V1.3",
+  "outputs": {
+    "main_sha256": "7c39ece2757abf395c109d8b3d01413f28b8945d22e0153bea4f8132f48f69b7",
+    "expanded_main_sha256": "39ac6e4940fb734bcefe73cd811ea6f1e6291a571dafc7c859f3135058f3a3c2",
+    "runtime_sha256": "afe1fb825de33c9a07caafb242b05e50b7b87bdee1cd338d8bc3661490f46638",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "27930701192cedf9fc29a88424146bbac6fe4c24117758e49ef4a7e8776efd07",
+    "sysex_bytes": 2585120,
+    "sysex_name": "V1.4.syx"
+  },
+  "changes": [
+    "V1.4 = V1.3 + plockfix -- the one mod, an edit-only revert with no DSP-side work (section 7 is the R028 DSP, ae315fc0..., unchanged) and no chunk (the chunk map, the copier and the chunk region are byte-identical to V1.3's). The owner reported the parameter-lock screen escape on 2026-12-30 (verbatim: 'When using parameter locks, they are working fine but each time I move a parameter when locking a trig, the screen is leaving te parameter lock mod and goes back to the default screen, even if I'm still pressing the trig. It happens on all pages and on all machines.') and bisected it by test flash: 'the bug was introduced in V1.1' (V1.0 clean). ROOT CAUSE (proved in Ghidra on the V1.3 staged section + the owner's bisect): sampfix Fix A (shipped V1.1b) redirected the three held-trig defer-job tails (0x4006500C/0x400650A8/0x40065160) to a trampoline (0x4028DAC0) whose first action is `clrb owner+0x268` -- clearing the persistent busy byte. busy!=0 at draw time is the parameter-lock locked-value display gate: the getter (0x4006538E), the SYN/context drawer (0x40017AE8) and the row drawer (0x4006448A) run the lock-scan closure only when busy!=0. Stock leaves busy=1 after every held-trig parameter move until a page round-trip heal (0x40055C22) redraws; V1.1+ cleared it on every move, so the next draw showed the default display while the trig pad was still held. The locks themselves still recorded (the scan runs before the clear), matching the report exactly; all pages (the three defer handlers are wired into 11 view vtables) and all machines (one global byte). V1.4 reverts exactly those three redirects to stock `jsr 0x40055CA6` (clear-slots); the sampfix trampoline stays in the image as dead code (guard-verified intact) so the revert is fully reversible, and sampfix Fix B + the V1.1d refcount fix are untouched (guard-verified). TRACEABILITY: the V1.4 expanded image (39ac6e49..., 3,848,368 B) differs from the hardware-confirmed V1.3 expanded image (f5fdd1c5..., same size) by EXACTLY 10 bytes, measured byte-for-byte -- 3 bytes at each of the three reverted tail sites (the jsr targets) plus the single stamp byte ('3'->'4' at 0x4037FFAB); everything else is byte-identical. DOCUMENTED RISK: sampfix's original symptom (fresh boot -> load sample Machine -> first D-turn on SAMP scrolls the sample list instead of opening the context layer) had two root causes -- Fix A (busy) and Fix B (graft registration); V1.1d was confirmed as the bundle and Fix A was never validated alone, so reverting Fix A may let that symptom return on hardware. It is a trial-list guard (v1.4-hardware-protocol.md §4 trial 2); the fallback if it returns is V1.4a, a targeted busy heal root-caused from the trial evidence (the defer jobs only run with a trig held, so a fresh-load busy=1 must come from elsewhere -- candidates: a stale held-bitmap or the key handler's own set_busy on the load path). The p-lock escape itself is NOT emulator-reproducible (no sequencer lock recording; the emulator's panel input never registers the held-trig state -- probed 2026-12-30), so the fix is a hardware-trial item (ruling 4.3); the emulator-side evidence is the boot gate + the 10-byte static trace + the full suite. Stamp b'V1.4' = 56312e34 @0x4037ffa8.",
+    {
+      "id": "plockfix",
+      "summary": "The pure revert of sampfix Fix A's three held-trig defer-tail redirects -- the parameter-lock screen-escape fix (owner-reported 2026-12-30; hardware bisect: bug introduced in the V1.1 line, V1.0 clean). Root cause: Fix A's trampoline (0x4028DAC0) cleared the busy byte owner+0x268 at the tail of every held-trig defer job; busy!=0 at draw time gates the p-lock locked-value display (lock-scan closures in getter 0x4006538E, SYN drawer 0x40017AE8, row drawer 0x4006448A run only when busy!=0), so every parameter move while a trig was held dropped the screen back to the default display on all pages (three defer handlers across 11 view vtables) and all machines (one global byte). The fix: 3 edits (0x4006500C/0x400650A8/0x40065160: 4eb94028dac0 -> 4eb940055ca6, stock jsr clear-slots 0x40055CA6 restored) + 5 guards (the three tail sites in their post-sampfix state, the trampoline intact as dead code, the Fix B site 0x4005E846 = 47abf274 intact). Edit-only spec -- no code chunk, no chunk-map change. sampfix Fix B and the V1.1d refcount fix are untouched. Known risk: the sampfix fresh-load SAMP symptom (two root causes; Fix A never validated alone) may return on hardware -- trial-list guard, V1.4a targeted-busy-heal fallback.",
+      "emulator_status": "verified to the emulator's limit (2026-12-30): tests/test_v14_stage.py (real R028 parent: 9-mod order with plockfix last, chunk map unchanged from V1.3 (five extents, identical placement), copier + bootstrap jmp retarget, stamp uniqueness (b'V1.4', 56312e34, no older markers), every edit landed with exactly three intentional supersessions (sampfix -> plockfix at the tail VAs), the plockfix landing (stock tails in the R028 parent -- the V1.0-clean lineage -- AND in the V1.4 output, trampoline intact, Fix B intact), determinism, flipped-guard refusal), tests/test_v14_specs.py (pin discipline + the revert pairing cross-checked against sampfix's spec: plockfix's edit VAs are exactly sampfix's three defer-tail redirects, stock/new swapped), tests/test_v14_build.py (guards + build.py wiring); full suite 277 passed + 59 subtests (the v10-v13 suites carried over unchanged and green, real-parent contracts included). Static byte chain: the V1.4 expanded image differs from the hardware-confirmed V1.3 expanded image by EXACTLY 10 bytes (the three reverted tail jsr targets + the stamp byte) -- measured against the V1.3 image extracted from the delivered FrankenDN2_V1.3.syx and re-expanded. Emulator runtime checks (pinned digikit 6f812e994, -I): the EMULATORONLY twin (a85755f8727c952d20b58a80213b455b7b93f698c86ca794ca0c214ecc2c95ca, the canonical two-patch recipe @0x2DF800/0x2DF88C -- NEVER flashed) boots to the main screen (boot gate: 1 frame composed, no fault, 450,000,000 instructions, matching the stock control's signature); the delivered image is verified free of both patch bytes. The p-lock escape and the fix are NOT emulator-observable (no sequencer lock recording; the panel input never registers the held-trig state the defer jobs need -- held_state.py probe on stock: the held bitmap 0x445A1E30 never sets and the held-trig turn thunk 0x40037CB6 never fires), so they are hardware-trial items (ruling 4.3).",
+      "hardware_status": "RC -- awaiting the owner's hardware confirmation (delivered 2026-12-30 as ~/IA/build/V1.4.syx, 27930701...). Trial list: docs/releases/v1.4-hardware-protocol.md §4 -- the p-lock flow on several pages AND machines including the reported escape scenario (locked values persist while the pad is held), the sampfix fresh-load SAMP reproduction guard (first D-turn on SAMP must open the context layer; if it scrolls, the documented Fix A risk has realised -- recovery V1.3, next step V1.4a root-caused from the evidence), flash+boot, heavy-use session, carry-over spot re-checks (sysmeter, groupsep, uileds, icons, directjump/reloadconfirm, meter-lag fix, sampfix page-switch behaviour), B8 observation. Recovery medium: V1.3 6ee31b81... (hardware-confirmed 2026-12-29). On confirmation the default --target switch to V1.4 is its own commit (the cdc99e1 pattern)."
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [
+      "V1.4 itself (V1.4.syx, 27930701...): RC -- NOT yet hardware-confirmed; delivered 2026-12-30 for the owner's flash per docs/releases/v1.4-hardware-protocol.md. The default --target stays V1.3 until the owner's confirmation (the switch is its own commit, the cdc99e1 pattern).",
+      "Inherited confirmations (carry over unchanged from V1.3): V1.3 blanket 2026-12-29 ('Flash is confirmed on hardware and working fine'); V1.2 blanket 2026-12-28 ('flashed and OK'); V1.1d 2026-12-28 (sampfix Fix A + Fix B + the counterbook); V1.1a blanket 2026-12-19 (the four carried vendored mods directjump/midiarp/reloadconfirm/lfolength + groupsep/uileds, byte-identical since). V1.4's 10-byte delta against the V1.3 image touches only the three reverted tail jsr targets and the stamp byte -- everything V1.3 was confirmed for carries over by construction, minus the three reverted bytes (the new surface)."
+    ],
+    "offline_checked": [
+      "V1.4 spec chain: specs.SPECS_V12 (the four vendored mods, pins unchanged in port/mods/specs/SOURCE.json) + specs_v11.SPECS_V11 (groupsep/uileds/sampfix, pins unchanged) + specs_v13.SPECS_V13 (sysmeter, pin unchanged) + specs_v14.SPECS_V14 (plockfix, pinned in specs_v14/SOURCE.json; every guard byte re-verified against the R028 expanded projection a91fcb8d... (stock tails, the V1.0-clean lineage) and the post-sampfix state (tails, trampoline 0x4028DAC0, Fix B site 0x4005E846) at generation time). The stage's --v1.4 path refuses --mods/--proof-zone and is mutually exclusive with --v1.1/--v1.2/--v1.3; the v10/v11/v12/v13 paths are untouched (V1.0-V1.3 reproducibility preserved).",
+      "Placement: the chunk map is byte-identical to V1.3's (plockfix is edit-only -- five extents: directjump 0x46790000, sysmeter 0x467a0000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000), the 124 B copier at the parent image end 0x403aa3c0 and the bootstrap jmp retarget (ruling B2) are receipt-verified and test-asserted (tests/test_v14_stage.py).",
+      "Traceability: the V1.4 expanded image (39ac6e49...) vs the hardware-confirmed V1.3 expanded image (f5fdd1c5..., extracted from the delivered FrankenDN2_V1.3.syx, section 3 re-expanded, sha-verified against releases/v1.3.json first): EXACTLY 10 differing bytes -- 3 bytes at each of 0x4006500C/0x400650A8/0x40065160 (the reverted jsr targets) + the stamp byte 0x4037FFAB. Everything else byte-identical; the sampfix trampoline (dead code), Fix B's sites and the V1.1d refcount fix are guard-verified untouched.",
+      "DSP provenance: V1.4 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256); V1.4 has no DSP-side work.",
+      "Clean reproducibility gate: python3 build.py --target V1.4 reproduces V1.4's delivered syx byte-identically (27930701...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.4 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the V1.4 tree: 277 passed + 59 subtests (pytest tests/ tools/; new test_v14_stage [real R028 parent] / test_v14_specs / test_v14_build; the V1.0-V1.3 suites carried over unchanged and green, real-parent contracts included). Node gates: tools/test_browser_recipe.mjs + tools/test_ui_core.mjs pass. The stage-script edit (the --v1.4 flag) invalidated the V1.0-V1.3 browser recipes' provenance pin (the stage script's sha dfa99992... -> 61ef1ff7...); tools/build_recipes.py re-emitted them (self-verifying against the frozen manifests -- every other byte reproduced identically; the diff is the provenance sha at 20 sites per recipe); test_build_site + test_build_recipes green.",
+      "Emulator checks (pinned digikit 6f812e994, -I): the EMULATORONLY twin (a85755f8..., the canonical two-patch recipe @0x2DF800/0x2DF88C -- NEVER flashed) boots to the main screen (boot gate: 1 frame composed, no fault, 450,000,000 instructions, control-matched). The delivered image is verified free of both patch bytes. The p-lock escape/fix is hardware-trial-only (ruling 4.3; the emulator cannot make locks and its panel input never registers the held-trig state -- probed 2026-12-30). Packaging roundtrip: the delivered syx extracts to section 3 == the staged bytes (7c39ece2...) and section 7 == ae315fc0...."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-30",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.4`) reproduces V1.4's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v14.py chains the gate-configured R028 build (official inputs) into the V1.4 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.4: the V1.2 set plus groupsep/uileds/sampfix plus the sysmeter plus the plockfix revert), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. plockfix is an edit-only spec (3 edits / 5 guards, no chunk), so the chunk map/copier/chunk region are byte-identical to V1.3's and no blob rebuild is involved. The V1.0-V1.3 targets stay reproducible (releases/v1.0.json / v1.1d.json / v1.2.json / v1.3.json + their spec sets untouched; the browser recipes were re-emitted for the stage-script provenance pin, every other byte identical). The default --target stays V1.3 until the owner's V1.4 hardware confirmation (its own commit, the cdc99e1 pattern); V1.0-V1.3 remain reproducible via explicit --target. Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe still reproduces R027 only; V1.1-V1.4 browser parity is not supported."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "V1.4 is RC -- awaiting hardware confirmation. The p-lock fix and its one documented regression risk are hardware-trial items (ruling 4.3): the emulator cannot make parameter locks (no sequencer lock recording) and its panel input never registers the held-trig state the defer jobs need (probed 2026-12-30: the held bitmap 0x445A1E30 never sets and the held-trig turn thunk 0x40037CB6 never fires), so neither the escape nor the revert is observable there. Trial list: docs/releases/v1.4-hardware-protocol.md §4.",
+    "The sampfix fresh-load SAMP symptom MAY RETURN on V1.4 hardware (documented risk, not a surprise): sampfix's original symptom (fresh boot -> new project -> load sample-based Machine -> the first D-encoder turn on SAMP scrolls the sample list instead of opening the context layer; a page round-trip heals it) had two root causes -- Fix A (the busy byte, REVERTED in V1.4) and Fix B (graft registration, retained, byte-identical + guard-verified). V1.1d was hardware-confirmed as the bundle; Fix A was never validated alone. If the symptom returns: that is the expected risk realised -- recovery V1.3 (6ee31b81...); the next step is V1.4a, a targeted busy heal root-caused from the trial evidence (the defer jobs only run with a trig held, so a fresh-load busy=1 must come from elsewhere -- candidates: a stale held-bitmap or the key handler's own set_busy on the load path -- to be proved, never guessed).",
+    "The sysmeter's CPU row shows '--' under the emulator and is a hardware-trial item (inherited from V1.3): DTCN0 (0xFC07000C, DMA timer 0's counter) reads 0 in the pinned emulator, so every DTCN0-derived counter stays 0 there. switches/FRAMES do advance under the emulator, so the hook machinery is live; only the tick source is emulator-dead.",
+    "Two documented CPU-figure biases (inherited from V1.3; owner trial list): (1) the baseline's ISR correction is 'ISR time while the idle task is current' (idle2 @0x402CF8A0) rather than dn2-wishes' interval-flag-gated isr_in_idle; (2) the baseline credits no time to the prio-2 file worker, so LOAD/SAVE/INIT-NEW time reads as load. Neither is fixable without re-hooking the baseline's accounting sites, which V1.4 deliberately does not touch.",
+    "The meter's rendered output is confirmable on hardware only (ruling 4.3, inherited): the box layout, the 2 s VOICE-hold feel, the NO/page-key exits and the keys-while-up policy are hardware trial items. The key state machine, the heap walk and the draw-call counts are emulator-verified (see the V1.3 record).",
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped (inherited from V1.3/V1.0): with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock). Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Everything from the second trig onward is stock-identical. V1.4 ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item.",
+    "ISR margin UNMEASURED (inherited): DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7). V1.4's 10-byte delta cannot affect the ISR path (the three reverted bytes are UI-task code reached only from the defer jobs), but no ship claim covers ISR headroom until the hardware reading.",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path.",
+    "Chunk-zone clobber proof is a hardware item (inherited): V1.4 places the same five extents V1.3 did (directjump 0x46790000, sysmeter 0x467a0000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; 5-extent copier table, 124 B). The emulator shows the zones intact through play (V1.0 record section 8.7) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump, inherited): the old pattern's arp stops at the jump - documented actual behavior (V1.0 record section 8.7). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves remains deferred: its area_va collides with the graft at 0x4030B980, its hook byte collides with the CONTROL_TWINS reloc, and its stub cave is occupied by usbprobe. V1.1d+ ships groupsep/uileds/sampfix; lfowaves is not among them.",
+    "USB audio is untested on V1.1d/V1.2/V1.3 (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "V1.3",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}
