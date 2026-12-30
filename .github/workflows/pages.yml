@@ -5,7 +5,7 @@ on:
     paths:
       - 'web/**'
       - 'port/**'
-      - 'releases/r027.json'
+      - 'releases/**'
       - 'tools/build_site.py'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -37,7 +37,9 @@ jobs:
       - name: Check browser recipe boundaries
         run: |
           python3 tools/test_browser_recipe.py
+          python3 tools/test_build_site.py
           node tools/test_browser_recipe.mjs
+      # Recipes are generated locally and committed; CI never runs tools/build_recipes.py -- it only stages.
       - name: Stage public browser assets
         run: python3 tools/build_site.py --out build/site
       - uses: actions/upload-pages-artifact@v3
