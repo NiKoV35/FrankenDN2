@@ -80,14 +80,6 @@ function renderFeatures(entry) {
     item.append(name, summary, tags);
     host.append(item);
   }
-  const base = document.createElement('details');
-  base.className = 'base-note';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Base & lineage';
-  const text = document.createElement('p');
-  text.textContent = entry.base_note;
-  base.append(summary, text);
-  host.append(base);
 }
 
 function renderSources() {
@@ -119,7 +111,7 @@ function renderSources() {
 
 function renderFooter() {
   $('claude-line').textContent = siteData.claude_line;
-  $('electron-note').textContent = siteData.electron_note;
+  $('elektron-note').textContent = siteData.elektron_note;
   $('repo-link').href = siteData.repo_url;
   $('repo-link').textContent = siteData.repo_url.replace(/^https?:\/\//, '');
 }
@@ -144,7 +136,7 @@ function validateSiteData(data) {
   for (const entry of data.builds) {
     if (typeof entry.id !== 'string' || !entry.id || typeof entry.label !== 'string' ||
         typeof entry.manifest_name !== 'string' || typeof entry.status !== 'string' ||
-        typeof entry.base_note !== 'string' || !Array.isArray(entry.features)) {
+        !Array.isArray(entry.features)) {
       throw new Error('Site data is incomplete. This page is not ready to build.');
     }
   }

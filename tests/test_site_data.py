@@ -6,11 +6,13 @@ OR in the committed design spec's verified donor list -- the spec is the
 committed pin for the lineage/method/toolchain donors the plan assigns no
 ``THIRD_PARTY.md`` entry to (armio, digiemu, dn2mk2-firmware, binutils).
 Everything the generator
-emits is pinned here: the exact build-id order, the identity strings, the
-per-release status/label mapping, feature donor names resolving in
-``web/donors.json``, and deterministic regeneration (``build_site_data(root)``
-== the committed ``web/site-data.json`` parsed). Always runs -- committed
-files only, no firmware, no toolchain.
+emits is pinned here: the exact build-id order (V1.3 only is selectable for
+now -- owner decision 2026-12-30), the identity strings, the per-release
+status/label mapping, the V1.3 panel rows and their source-tag resolution
+(donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage labels), and
+deterministic regeneration (``build_site_data(root)`` == the committed
+``web/site-data.json`` parsed). Always runs -- committed files only, no
+firmware, no toolchain.
 """
 import importlib.util
 import json
@@ -28,15 +30,25 @@ THIRD_PARTY = (ROOT / 'THIRD_PARTY.md').read_text()
 DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
                '2026-12-29-frankendn2-website-design.md').read_text()
 
-BUILDS = ('V1.0', 'V1.1', 'V1.2', 'V1.3')
-LABELS = {'V1.0': 'V1.0', 'V1.1': 'V1.1 — V1.1d',
-          'V1.2': 'V1.2', 'V1.3': 'V1.3'}
-TOP_LEVEL_KEYS = ('schema', 'repo_url', 'claude_line', 'electron_note',
+# The only selectable release for now (owner decision 2026-12-30); the
+# generator's SELECTABLE tuple is the switch.
+BUILDS = ('V1.3',)
+LABELS = {'V1.3': 'V1.3'}
+# The V1.3 panel rows: eight base capabilities then the eight mods
+# (mirrors the README's "What's in V1.3" table).
+V13_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
+                  '42-channel USB audio', 'Sample storage setup',
+                  'Slice and sample persistence', 'Sample-browser popup fix',
+                  '+12 dB sample gain')
+V13_MOD_NAMES = ('sysmeter', 'directjump', 'midiarp', 'reloadconfirm',
+                 'lfolength', 'groupsep', 'uileds', 'sampfix')
+TOP_LEVEL_KEYS = ('schema', 'repo_url', 'claude_line', 'elektron_note',
                   'builds', 'donors')
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
 REPO_URL = 'https://github.com/NiKoV35/FrankenDN2'
-ELECTRON_NOTE = ('Electron firmware is never redistributed; '
-                 'you supply your own OS files.')
+ELEKTRON_NOTE = ('This project is independent from Elektron company, '
+                 'Elektron firmware is never redistributed; you supply '
+                 'your own OS files.')
 DONOR_FIELDS = {'name', 'repo', 'url', 'licence', 'what', 'third_party'}
 
 
@@ -50,12 +62,12 @@ def _site_data():
 
 class SiteDataTests(unittest.TestCase):
     def test_build_ids_exact_order(self):
-        # No R0xx in the site dropdown; the builds are exactly the four
-        # V1.x releases, in order.
+        # No R0xx in the site dropdown; V1.3 is the only selectable
+        # release for now (owner decision 2026-12-30).
         self.assertEqual([b['id'] for b in _site_data()['builds']], list(BUILDS))
 
     def test_build_labels(self):
-        # The label carries the manifest name where it differs (V1.1d).
+        # The label carries the manifest name where it differs.
         labels = {b['id']: b['label'] for b in _site_data()['builds']}
         self.assertEqual(labels, LABELS)
 
@@ -64,7 +76,7 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(data['schema'], 1)
         self.assertEqual(data['repo_url'], REPO_URL)
         self.assertEqual(data['claude_line'], CLAUDE_LINE)
-        self.assertEqual(data['electron_note'], ELECTRON_NOTE)
+        self.assertEqual(data['elektron_note'], ELEKTRON_NOTE)
         self.assertEqual(list(data.keys()), list(TOP_LEVEL_KEYS))
 
     def test_v13_status_line(self):
@@ -73,21 +85,26 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(v13['status'],
                          'current release · hardware-confirmed 2026-12-29')
 
-    def test_feature_donor_names_resolve(self):
-        # Every feature's donor names resolve in web/donors.json (review
-        # focus #4: no dangling donor claims on the page).
-        names = {d['name'] for d in _donors_json()}
-        for build in _site_data()['builds']:
-            self.assertIsInstance(build['base_note'], str)
-            self.assertTrue(build['base_note'])
-            self.assertTrue(build['features'], f"{build['id']}: no features")
-            for feature in build['features']:
-                self.assertEqual(set(feature), {'name', 'summary', 'donors'})
-                self.assertTrue(feature['donors'])
-                for donor in feature['donors']:
-                    self.assertIn(donor, names,
-                                  f"{build['id']}/{feature['name']}: "
-                                  f"donor {donor!r} not in donors.json")
+    def test_v13_panel_rows_and_tags(self):
+        # The V1.3 panel mirrors the README's "What's in V1.3" table: the
+        # eight base capabilities then the eight mods, in order. Base rows
+        # carry a SOURCE_TAGS stage label (a plain chip); mod rows carry a
+        # donors.json name (a linked chip). Review focus #4: no dangling
+        # source claims on the page.
+        donor_names = {d['name'] for d in _donors_json()}
+        v13 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.3')
+        self.assertEqual([f['name'] for f in v13['features']],
+                         list(V13_BASE_NAMES) + list(V13_MOD_NAMES))
+        for feature in v13['features']:
+            self.assertEqual(set(feature), {'name', 'summary', 'donors'})
+            self.assertTrue(feature['summary'], feature['name'])
+            self.assertEqual(len(feature['donors']), 1, feature['name'])
+            tag = feature['donors'][0]
+            pool = (SITE_DATA.SOURCE_TAGS
+                    if feature['name'] in V13_BASE_NAMES else donor_names)
+            self.assertIn(tag, pool,
+                          f"{feature['name']}: source tag {tag!r} "
+                          'does not resolve')
 
     def test_third_party_donors_traceable(self):
         # Review focus #4: every third-party donor's repo string appears in

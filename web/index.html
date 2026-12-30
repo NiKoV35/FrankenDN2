@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>FrankenDN2 — Digitone II firmware builder</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -22,18 +23,9 @@
   </header>
   <main>
     <section id="intro" class="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title">Digitakt II features,<br>on your Digitone II.</h1>
-      <p class="lead">FrankenDN2 ports the Digitakt II sampler workflow to the Elektron Digitone II and carries the V1.x mod line — six sampler Machines, an SEM-style filter, direct jump, the MIDI arpeggiator and more — rebuilt in your browser from your own official OS files.</p>
-      <ul class="chips machines" aria-label="Sample Machines in the base">
-        <li>ONESHOT</li>
-        <li>WERP</li>
-        <li>STRETCH</li>
-        <li>REPITCH</li>
-        <li>GRID</li>
-        <li>SLICE</li>
-      </ul>
+      <h1 id="intro-title">Sampler features and more,<br>on your Digitone II</h1>
+      <p class="lead">FrankenDN2 ports the sampler workflow and the +Drive access to the Elektron Digitone II, and also several selected mods — six sampler Machines, an SEM-style filter, direct jump, the MIDI arpeggiator, reload confirm and more — rebuilt in your browser from your own official OS files.</p>
       <ul class="chips promises" aria-label="How a build works">
-        <li><strong>Local</strong> — your files never leave the device.</li>
         <li><strong>Verified</strong> — sha256-checked against the committed release manifest.</li>
         <li><strong>Reversible</strong> — flash the official OS any time to go back to stock.</li>
       </ul>
@@ -48,55 +40,57 @@
           <p id="release-status" class="notice" role="status">Loading releases…</p>
           <div id="features" aria-live="polite"></div>
         </div>
-        <div class="column panel" aria-labelledby="files-heading">
-          <h3 id="files-heading" class="column-title">Files and build</h3>
-          <fieldset id="inputs" disabled>
-            <legend>1. Select OS files</legend>
-            <p class="hint">Original .syx files only. No sample bank needed.</p>
-            <div class="file-grid">
-              <div class="file-field" id="dn2-zone">
-                <label for="dn2">Digitone II <span>OS 1.11</span></label>
-                <input id="dn2" type="file" accept=".syx" aria-describedby="dn2-status">
-                <p id="dn2-status" class="file-status" aria-live="polite"></p>
+        <div class="column-stack">
+          <div class="column panel" aria-labelledby="files-heading">
+            <h3 id="files-heading" class="column-title">Files and build</h3>
+            <fieldset id="inputs" disabled>
+              <legend>1. Select OS files</legend>
+              <p class="hint">Original .syx files only.</p>
+              <div class="file-grid">
+                <div class="file-field" id="dn2-zone">
+                  <label for="dn2">Digitone II <span>OS 1.11</span></label>
+                  <input id="dn2" type="file" accept=".syx" aria-describedby="dn2-status">
+                  <p id="dn2-status" class="file-status" aria-live="polite"></p>
+                </div>
+                <div class="file-field" id="dt2-zone">
+                  <label for="dt2">Digitakt II <span>OS 1.16</span></label>
+                  <input id="dt2" type="file" accept=".syx" aria-describedby="dt2-status">
+                  <p id="dt2-status" class="file-status" aria-live="polite"></p>
+                </div>
               </div>
-              <div class="file-field" id="dt2-zone">
-                <label for="dt2">Digitakt II <span>OS 1.16</span></label>
-                <input id="dt2" type="file" accept=".syx" aria-describedby="dt2-status">
-                <p id="dt2-status" class="file-status" aria-live="polite"></p>
+            </fieldset>
+            <section class="build-step" aria-labelledby="build-step-title">
+              <h4 id="build-step-title">2. Build and verify</h4>
+              <div class="actions">
+                <button id="build" type="button" disabled>Build firmware</button>
+                <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
               </div>
-            </div>
-          </fieldset>
-          <section class="build-step" aria-labelledby="build-step-title">
-            <h4 id="build-step-title">2. Build and verify</h4>
-            <div class="actions">
-              <button id="build" type="button" disabled>Build firmware</button>
-              <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
-            </div>
-            <p class="status-line">
-              <span id="spinner" class="spinner" aria-hidden="true" hidden></span><span id="build-status" role="status" aria-live="polite">Choose both OS files to begin.</span>
-            </p>
-            <progress id="progress" max="100" value="0" aria-label="Build progress"></progress>
-            <p id="error" class="error" role="alert" hidden></p>
-          </section>
-          <section id="result" class="result" aria-labelledby="result-title" hidden>
-            <h4 id="result-title">3. Download firmware</h4>
-            <p id="result-summary"></p>
-            <a id="download" class="button">Download .syx</a>
-            <details><summary>Output SHA-256</summary><code id="output-hash"></code></details>
-            <p>Back up your projects, then install the .syx file using Elektron Transfer.</p>
+              <p class="status-line">
+                <span id="spinner" class="spinner" aria-hidden="true" hidden></span><span id="build-status" role="status" aria-live="polite">Choose both OS files to begin.</span>
+              </p>
+              <progress id="progress" max="100" value="0" aria-label="Build progress"></progress>
+              <p id="error" class="error" role="alert" hidden></p>
+            </section>
+            <section id="result" class="result" aria-labelledby="result-title" hidden>
+              <h4 id="result-title">3. Download firmware</h4>
+              <p id="result-summary"></p>
+              <a id="download" class="button">Download .syx</a>
+              <details><summary>Output SHA-256</summary><code id="output-hash"></code></details>
+              <p>Back up your projects, then install the .syx file using Elektron Transfer.</p>
+            </section>
+          </div>
+          <section id="sources" class="sources" aria-labelledby="sources-title">
+            <h2 id="sources-title">Sources &amp; licences</h2>
+            <p class="lead">Every donor below is mapped to the features it powers and linked to its own repository. The full attribution story lives in <a href="https://github.com/NiKoV35/FrankenDN2/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
+            <div id="donors" class="donor-grid"></div>
           </section>
         </div>
       </div>
     </section>
-    <section id="sources" class="sources" aria-labelledby="sources-title">
-      <h2 id="sources-title">Sources &amp; licences</h2>
-      <p class="lead">Every donor below is mapped to the features it powers and linked to its own repository. The full attribution story lives in <a href="https://github.com/NiKoV35/FrankenDN2/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
-      <div id="donors" class="donor-grid"></div>
-    </section>
   </main>
   <footer class="footer">
     <p id="claude-line"></p>
-    <p id="electron-note"></p>
+    <p id="elektron-note"></p>
     <p><a id="repo-link" href="https://github.com/NiKoV35/FrankenDN2">github.com/NiKoV35/FrankenDN2</a></p>
   </footer>
 </body>

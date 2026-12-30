@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Committed site data: the donor map + per-release feature panels.
+"""Committed site data: the donor map + the release feature panel(s).
 
 Generates ``web/site-data.json`` from committed files only -- ``web/
-donors.json`` (the donor map) and the ``releases/v1.x.json`` manifests
-(the per-release changes/validation prose) -- so every claim on the
-eventual site traces to a committed file (review focus #4: the sources
-section must tell the same story as ``THIRD_PARTY.md`` and the spec's
-verified donor list, pinned by ``tests/test_site_data.py``). No firmware,
-no network, no toolchain; deterministic output (sorted keys inside
-entries, fixed top-level order). R027 is not a builds entry -- the site
-dropdown carries exactly the four V1.x releases.
+donors.json`` (the donor map), the ``releases/v1.x.json`` manifests (the
+per-build identity guard) and the curated constants below -- so every
+claim on the eventual site traces to a committed file (review focus #4:
+the sources section must tell the same story as ``THIRD_PARTY.md`` and
+the spec's verified donor list, pinned by ``tests/test_site_data.py``).
+No firmware, no network, no toolchain; deterministic output (sorted keys
+inside entries, fixed top-level order). The dropdown carries V1.3 only
+for now (owner decision 2026-12-30 -- ``SELECTABLE``); its panel is the
+curated ``PANELS`` entry mirroring the README's "What's in V1.3" table.
+R027 is not a builds entry.
 """
 import argparse
 import json
@@ -22,9 +24,14 @@ ROOT = Path(__file__).resolve().parents[1]
 # site dropdown.
 BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
           ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'))
-# The label carries the manifest name where it differs (design: the
-# "V1.1 — V1.1d" style); every other label is the build id.
-LABELS = {'V1.1': 'V1.1 — V1.1d'}
+# Selectable builds (owner decision 2026-12-30, "for the moment"): V1.3 is
+# the only release in the site dropdown. The other V1.x manifests stay
+# committed and their recipes stay staged (build_site.py); re-enabling one
+# is adding its id here and giving it a PANELS entry.
+SELECTABLE = ('V1.3',)
+# Labels are the build ids (owner: plain 'V1.1', no manifest-name
+# suffix); the map is kept for future exceptions.
+LABELS = {}
 # Status lines from each manifest's status/validation fields:
 # V1.0 -- status 'rc' with validation.hardware_confirmed empty (the
 # changes prose: "Hardware confirmation is pending (Task 13 protocol)");
@@ -38,49 +45,102 @@ STATUS = {
     'V1.2': 'hardware-confirmed 2026-12-28',
     'V1.3': 'current release · hardware-confirmed 2026-12-29',
 }
-# Feature donor tags. dnfw's vendored mods per port/mods/specs/SOURCE.json
-# (which pins sendloop among them; sendloop left the release lineage in
-# V1.2 -- the V1.2 panel carries the removal, per its manifest entry);
-# sysmeter per releases/v1.3.json (the dn2-wishes SYSTEM METER port);
-# groupsep/uileds/sampfix per port/mods/specs_v11/SOURCE.json (origin
-# frankendn2-original -- our own work). A manifest mod id missing from
-# this map raises instead of landing untagged: a silent mislabel is the
-# drift review focus #4 exists to prevent.
-MOD_DONORS = {
-    'sendloop': 'dnfw',
-    'directjump': 'dnfw',
-    'midiarp': 'dnfw',
-    'reloadconfirm': 'dnfw',
-    'lfolength': 'dnfw',
-    'sysmeter': 'dn2-wishes',
-    'groupsep': 'frankendn2-original',
-    'uileds': 'frankendn2-original',
-    'sampfix': 'frankendn2-original',
-}
-# Base/research lineage noted per build: the R028 stage-output base (the
-# manifests' changes prose: "All R028 behaviour is inherited: ...") plus
-# the research donors behind it (THIRD_PARTY.md / the design spec's
-# verified donor list). The prose entries of a manifest's changes list
-# are this note's material, not features.
-BASE_NOTE = (
-    'Base: the R028 stage output -- six sampler Machines, SEM filter '
-    '(R023-R027), Recorder, 42-channel USB audio (untested since R027), '
-    'sample-storage setup, slice persistence, sample persistence across '
-    'sample-Machine switches, sample-browser popup fix, plus R028\'s '
-    'unchanged DSP section 7 (+12 dB sample-Machine gain patch). '
-    'Research lineage: SEM kernel from grame-cncm/faustlibraries '
-    '(STK-4.3-style) with SpotlightKid/faustfilters as reference; '
-    'usbprobe/sysinfo method lineage irpina/digiemu + '
-    'De-Pattern/dn2mk2-firmware; audit methods naturarum/dn2-cfw; '
-    'SHARC-rules research complex-ping/digitone-2-modding-skill; '
-    'tooling m-dwyer/digikit, js216/selache, '
-    'mischa85/elektron-firmware-tool, GNU binutils; upstream lineage '
-    'armio/dn2-dt2-firmware-research.')
+# Feature-panel source tags. A mod row's tag is a web/donors.json name
+# (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
+# label (rendered as a plain chip -- a stage, not a donor).
+SOURCE_TAGS = ('R028 base', 'R023–R027 research', 'R028 DSP')
+# The curated per-release panels: (name, summary, tag) rows -- the eight
+# base capabilities first, then the eight mods the release carries. The
+# V1.3 panel mirrors the README's "What's in V1.3" table verbatim minus
+# its links (owner request 2026-12-30); tests/test_site_data.py pins the
+# row order and the tag resolution.
+PANELS = {'V1.3': (
+    ('Six sample Machines',
+     'The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, '
+     'REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, '
+     'p-locks, slice editing and the SLICES trig mode.',
+     'R028 base'),
+    ('SEM filter',
+     'A seventh filter type based on Faust\'s Oberheim state-variable '
+     'model: low-pass → notch → high-pass with band-pass at TYPE 127, with '
+     'its computed response and LP · NOTCH · HP icons on the FILTER page.',
+     'R023–R027 research'),
+    ('Recorder',
+     'Recording and resampling with source selection, normalization, '
+     'trimming, auditioning, saving to +Drive and optional track '
+     'assignment.',
+     'R028 base'),
+    ('42-channel USB audio',
+     'Class-compliant USB audio: the main mix, all 16 stereo tracks, three '
+     'stereo effect returns and the physical inputs available to the '
+     'computer separately.',
+     'R028 base'),
+    ('Sample storage setup',
+     'Initializes the DN2\'s hidden flash capacity as sample storage — '
+     'Elektron Transfer reports about 20 GB available on the tested DN2.',
+     'R028 base'),
+    ('Slice and sample persistence',
+     'Slice grids and the preselected sample survive sample-Machine '
+     'switches (e.g. ONESHOT → WERP) and cold starts.',
+     'R028 base'),
+    ('Sample-browser popup fix',
+     'The sample browser popup opens on the D-turn after a sample load — '
+     'before the fix it stayed dead after every load until a MOD → SYN '
+     'page round-trip.',
+     'R028 base'),
+    ('+12 dB sample gain',
+     'Sample Machines play back +12 dB hotter by default (R028\'s DSP '
+     'section 7 patch).',
+     'R028 DSP'),
+    ('sysmeter',
+     'The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold '
+     'on VOICE opens a CPU/RAM overlay — CPU load over the last half '
+     'second with a 3 s peak tick, and the main heap\'s used share — NO '
+     'closes it, page keys close and go on to stock, PLAY/STOP pass; every '
+     'other key and knob item is dropped while it is up; off after every '
+     'power-on. Reads the baseline\'s own CPU-accounting counters — no new '
+     'hooks on the audio path.',
+     'dn2-wishes'),
+    ('directjump',
+     'A pattern cued in the PTN view starts at the next step, from the '
+     'playing pattern\'s position — toggle with UP/DOWN in the PTN view, '
+     'saved with settings.',
+     'dnfw'),
+    ('midiarp',
+     'The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI '
+     'tracks and an arp-enabled MIDI track\'s notes play through the '
+     'arpeggiator, recorded as MIDI.',
+     'dnfw'),
+    ('reloadconfirm',
+     'Opt-in YES/NO confirmation before FUNC + NO reloads the pattern '
+     '(SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock '
+     'behavior).',
+     'dnfw'),
+    ('lfolength',
+     'The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle '
+     'from the start phase and hold the value they reached — on audio and '
+     'MIDI tracks.',
+     'dnfw'),
+    ('groupsep',
+     'A separator line between the DN2 and DT2 machine groups in the '
+     'machine list.',
+     'frankendn2-original'),
+    ('uileds',
+     'The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and '
+     'in bank selection.',
+     'frankendn2-original'),
+    ('sampfix',
+     'Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens '
+     'the context layer (all RAM samples and banks) on sample-based '
+     'Machines — before the fix it only scrolled the sample list.',
+     'frankendn2-original'),
+)}
 
 REPO_URL = 'https://github.com/NiKoV35/FrankenDN2'
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
-ELECTRON_NOTE = ('Electron firmware is never redistributed; '
-                 'you supply your own OS files.')
+ELEKTRON_NOTE = ('This project is independent from Elektron company, '
+                 'Elektron firmware is never redistributed; you supply '
+                 'your own OS files.')
 
 
 def _sort_nested(value):
@@ -98,31 +158,27 @@ def build_site_data(root: Path) -> dict:
     donors = json.loads((root / 'web' / 'donors.json').read_text())['donors']
     builds = []
     for build_id, manifest_name in BUILDS:
+        if build_id not in SELECTABLE:
+            continue  # committed + staged, just not in the dropdown yet
         manifest = json.loads((root / 'releases' / manifest_name).read_text())
         if manifest.get('build') != build_id:
             raise ValueError(
                 f'{manifest_name}: manifest build '
                 f'{manifest.get("build")!r} != {build_id!r}')
-        features = []
-        for entry in manifest.get('changes', []):
-            if not isinstance(entry, dict):
-                continue  # prose: base/research lineage -> base_note
-            mod_id = entry['id']
-            if mod_id not in MOD_DONORS:
-                raise ValueError(
-                    f'{build_id}: mod {mod_id!r} has no donor tag in '
-                    'MOD_DONORS -- tag it or drop it from the panel')
-            features.append({'name': mod_id,
-                             'summary': entry['summary'],
-                             'donors': [MOD_DONORS[mod_id]]})
+        panel = PANELS.get(build_id)
+        if panel is None:
+            raise ValueError(
+                f'{build_id}: selectable but has no PANELS entry -- add one '
+                '(mirroring the README table) before re-enabling it')
+        features = [{'name': name, 'summary': summary, 'donors': [tag]}
+                    for name, summary, tag in panel]
         builds.append({'id': build_id,
                        'label': LABELS.get(build_id, build_id),
                        'manifest_name': manifest_name,
                        'status': STATUS[build_id],
-                       'features': features,
-                       'base_note': BASE_NOTE})
+                       'features': features})
     return {'schema': 1, 'repo_url': REPO_URL, 'claude_line': CLAUDE_LINE,
-            'electron_note': ELECTRON_NOTE, 'builds': builds,
+            'elektron_note': ELEKTRON_NOTE, 'builds': builds,
             'donors': donors}
 
 

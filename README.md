@@ -1,56 +1,41 @@
 # FrankenDN2
 
-> [!WARNING]
-> **First-time sample storage may need setup.** If Transfer shows zero capacity
-> or cannot upload samples, see [sample-storage setup](docs/samples.md#sample-storage-setup).
-> **SYSTEM → FORMAT SAMPLES erases the sample area**, including existing samples,
-> SLICE-grid companion files and other mods' data there. Back up first and restart after formatting.
-> Existing users with working sample storage do not need to format it. Do not
-> substitute stock FORMAT +DRIVE or a reset command.
-
-**FrankenDN2 ports the Digitakt II's sampler workflow to the Elektron Digitone
-II: six sample Machines, recording and resampling, and 42-channel USB audio,
-alongside the DN2's stock synth Machines — rebuilt from your own official OS
-files.**
-
-Play stereo samples chromatically, stretch and slice loops, record the main mix,
-and send individual tracks and effect returns to your DAW.
+**FrankenDN2 ports the Digitakt II's sampler workflow and more to the Elektron Digitone
+II, it was built for personal use and to have a controlled mod project at hand: six sample Machines, recording and resampling, and 42-channel USB audio,
+alongside the DN2's stock synth Machines, custom and selected community mods — rebuilt from your own official OS files.**
 
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
 
 **V1.3 is the current release and the default build target** — `python3
 build.py` (with your official OS files) builds it and gates it against
-`releases/v1.3.json`. V1.3 = V1.2 plus the sysmeter — the port of
-dn2-wishes' SYSTEM METER (CPU+RAM scope): a 2-second hold on **VOICE** opens
-a CPU/RAM overlay, **NO** closes it, a page key closes it and goes on to
-stock, PLAY/STOP pass, every other key and knob item is dropped while it is
-up; off after every power-on. It reads the R-chain baseline's own
-CPU-accounting counters (no new hooks on the audio path — the ISR budget is
-unchanged, open or closed). Hardware-confirmed 2026-12-29 (owner: "Flash is
+`releases/v1.3.json`. Hardware-confirmed 2026-12-29 (owner: "Flash is
 confirmed on hardware and working fine"). Its owner-executed verification
 protocol is the [V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
 
-**V1.2 is the hardware-confirmed predecessor** (owner: "flashed and OK",
-2026-12-28) — `python3 build.py --target V1.2` reproduces it, gated against
-`releases/v1.2.json`. V1.2 = V1.1d minus sendloop — the fix for the
-recorder/track meter lag+glitch regression present since V1.0 (root cause
-pinned by the owner's hardware bisect, 2026-12-28). It is V1.3 minus the
-sysmeter and the preferred recovery medium. Its owner-executed verification
-protocol is the [V1.2 hardware protocol](docs/releases/v1.2-hardware-protocol.md).
+## What's in V1.3
 
-**V1.1d is the hardware-confirmed full-featured predecessor** (owner:
-"everything seems fixed and working", 2026-12-28) — `python3 build.py
---target V1.1` reproduces it, gated against `releases/v1.1d.json`. It carries the R028 base
-— R027's **SEM filter** (a seventh filter type based on Faust's Oberheim
-state-variable model, sweeping low-pass → notch → high-pass with band-pass at
-TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER
-page ([SEM filter guide](docs/sem-filter.md)), a browser-open popup fix,
-sample-Machine parameter persistence across Machine switches, and a +12 dB
-default sample playback gain) — plus the vendored mods (sendloop, directjump,
-midiarp, reloadconfirm, lfolength) and the groupsep / uileds / sampfix UI
-mods. V1.2 inherits all of that except sendloop. R012 remains the stable
-target.
+V1.3 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
+R027/R028 stage output — plus eight mods:
+
+| Feature / mod | What it does | Source |
+| --- | --- | --- |
+| **Six sample Machines** | The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, p-locks, slice editing and the SLICES trig mode ([details](#what-you-get)). | R028 base |
+| **SEM filter** | A seventh filter type based on Faust's Oberheim state-variable model: low-pass → notch → high-pass with band-pass at TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER page ([SEM filter guide](docs/sem-filter.md)). | R023–R027 research |
+| **Recorder** | Recording and resampling with source selection, normalization, trimming, auditioning, saving to +Drive and optional track assignment ([Recorder guide](docs/recorder.md)). | R028 base |
+| **42-channel USB audio** | Class-compliant USB audio: the main mix, all 16 stereo tracks, three stereo effect returns and the physical inputs available to the computer separately. | R028 base |
+| **Sample storage setup** | Initializes the DN2's hidden flash capacity as sample storage — Elektron Transfer reports about 20 GB available on the tested DN2 ([setup guide](docs/samples.md#sample-storage-setup)). | R028 base |
+| **Slice and sample persistence** | Slice grids and the preselected sample survive sample-Machine switches (e.g. ONESHOT → WERP) and cold starts. | R028 base |
+| **Sample-browser popup fix** | The sample browser popup opens on the D-turn after a sample load — before the fix it stayed dead after every load until a MOD → SYN page round-trip. | R028 base |
+| **+12 dB sample gain** | Sample Machines play back +12 dB hotter by default (R028's DSP section 7 patch). | R028 DSP |
+| **sysmeter** | The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold on **VOICE** opens a CPU/RAM overlay — CPU load over the last half second with a 3 s peak tick, and the main heap's used share — **NO** closes it, page keys close and go on to stock, PLAY/STOP pass; every other key and knob item is dropped while it is up; off after every power-on. Reads the baseline's own CPU-accounting counters — no new hooks on the audio path. | [dn2-wishes](https://github.com/w0ts/dn2-wishes) |
+| **directjump** | A pattern cued in the PTN view starts at the next step, from the playing pattern's position — toggle with UP/DOWN in the PTN view, saved with settings. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **midiarp** | The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI tracks and an arp-enabled MIDI track's notes play through the arpeggiator, recorded as MIDI. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **reloadconfirm** | Opt-in YES/NO confirmation before FUNC + NO reloads the pattern (SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock behavior). | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **lfolength** | The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle from the start phase and hold the value they reached — on audio and MIDI tracks. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **groupsep** | A separator line between the DN2 and DT2 machine groups in the machine list. | FrankenDN2 original |
+| **uileds** | The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and in bank selection. | FrankenDN2 original |
+| **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
 
 ## Releases
 
@@ -65,12 +50,10 @@ byte-for-byte against its committed manifest.
 | **V1.3** | [v1.3.json](releases/v1.3.json) | **current release** · default `--target` · hardware-confirmed 2026-12-29 |
 
 > [!IMPORTANT]
-> **USB audio is untested on the candidates.** It was reported broken on the unpublished
-> R023/R024 SEM builds, which overloaded the DSP. R025 changed the DSP to avoid
-> that overload, but USB audio has not been checked since. If you rely on USB
-> audio, stay on R012 until it is confirmed.
+> **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
 
-R028 is owner-tested, not instrumented: the owner verified R028's popup fix,
+R028 base is owner-tested and built on the donor R027 release from armio/dn2-dt2-firmware-research:
+the owner verified R028's popup fix,
 sample persistence and +12 dB gain on hardware, and earlier reports cover R025's
 audio (no timing capture yet) and R026/R027's SEM displays. It retains R022's sample
 autosave and SYN sample-menu fixes, whose hardware confirmation is still pending,
@@ -81,20 +64,15 @@ Supply your own official Digitone II OS 1.11 and Digitakt II OS 1.16 files;
 no private sample bank or factory sample library is needed.
 
 The DN2 already contains the physical flash capacity. Stock firmware does not
-expose this area as sample storage. R013 initializes a sample filesystem there;
+expose this area as sample storage. FrankenDN2 initializes a sample filesystem there;
 Elektron Transfer reported about **20 GB** available on the tested DN2.
-
-R012 was tested with sample storage already initialized during development;
-that missed the first-install case fixed by R013. R012 remains the stable target;
-R020, R014, R013, R011 and T1E2 remain available as older builds. R012 and earlier targets
-are not workarounds for missing storage setup.
 
 This repository distributes **source, build recipes and research only**. Firmware
 images and sample audio are not included. Builds happen locally; add your own
 playable samples through Transfer after installation.
 
 [**Build in your browser**](https://nikov35.github.io/FrankenDN2/)
-— choose a V1.x release, select both OS files, build locally, download.
+— choose a V1.x release when available, select both OS files, build locally, download.
 [Browser guide](docs/browser.md).
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
@@ -103,14 +81,21 @@ playable samples through Transfer after installation.
 
 ## First installation, step by step
 
+> [!WARNING]
+> **First-time sample storage may need setup.** If Transfer shows zero capacity
+> or cannot upload samples, see [sample-storage setup](docs/samples.md#sample-storage-setup).
+> **SYSTEM → FORMAT SAMPLES erases the sample area**, including existing samples,
+> SLICE-grid companion files and other mods' data there. Back up first and restart after formatting.
+> Existing users with working sample storage do not need to format it. Do not
+> substitute stock FORMAT +DRIVE or a reset command.
+
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
 2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
    your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.3 is selected
    by default), choose **Build firmware**, then download the verified
    **V1.3** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
-   Let installation finish, then boot the DN2 into normal playing mode. If the
-   DN2 stays on **SUCCESS! REBOOTING**, switch it off and on.
+   Let installation finish, then boot the DN2 into normal playing mode.
 4. If sample uploads already work, skip formatting. If sample storage needs
    setup, stop playback/transfers, close Transfer, and open
    **SETTINGS → SYSTEM → FORMAT SAMPLES**. **YES erases the sample area,
@@ -124,17 +109,6 @@ playable samples through Transfer after installation.
 8. Choose a sample Machine with **FUNC + SYN**, assign the loaded sample with
    **SYN → SAMP**, and play it. **Save the project** to preserve that checkpoint
    for explicit reload.
-
-R022 also includes loaded samples in the unsaved working-state backup used at
-boot; an explicit project reload still returns to the saved checkpoint. Save
-after editing slice grids too. Wait for saves, sample loading and transfers
-to finish before switching power off. The startup guard does not make an
-interrupted write safe.
-
-**During bulk transfers:** playback may stutter, miss notes or go quiet. Stop
-playback before large uploads or restores and wait for completion before playing.
-After formatting, restore the samples required by existing projects, then reload
-the project. If audio problems continue after transfers finish, report them.
 
 The [sample guide](docs/samples.md) covers backups, confirmation, loading,
 preview and troubleshooting in detail.
@@ -170,16 +144,12 @@ SWARMER**, using the instrument's existing voice-allocation controls.
 
 ### SEM filter
 
-R027 adds **SEM** to every track's filter list, next to the stock filters. It
+armio/dn2-dt2-firmware-research R027 adds **SEM** to every track's filter list, next to the stock filters. It
 follows Faust's Oberheim SEM-style state-variable model: **TYPE 0** low-pass,
 **63** notch, **126** high-pass, smooth blends in between, and **127** band-pass.
 FREQ, RESO, the filter envelope, keytracking and modulation work as on the stock
 filters. SEM is available on every Machine. The FILTER page draws SEM's computed response and shows LP · NOTCH · HP
 on the TYPE control. See the [SEM filter guide](docs/sem-filter.md).
-
-Explicitly switching another Machine to ONESHOT initializes FLTR, AMP, track FX
-and all three LFO pages. Loading a saved Sound or project preserves its settings;
-existing parameter locks can still override track-level values.
 
 ## Getting around
 
@@ -276,101 +246,22 @@ capture into the computer, not 42 independent return channels. Host buffer
 settings affect latency; exact end-to-end USB latency has not been measured.
 See the [USB guide](docs/usb-research.md) for R011's changes and validation scope.
 
-## Status and limitations
-
-The [V1.x releases](#releases) are the current line; the R0xx targets below
-are the earlier native-build line they derive from.
-
-“Stable” records successful owner testing. It is
-not a claim of complete DT2 feature parity or exhaustive hardware validation.
-
-| Target | Status | Scope |
-| --- | --- | --- |
-| **R028** | Release candidate / exact build | R027's SEM filter plus the browser-open popup fix, sample-Machine persistence and +12 dB sample gain; owner hardware-verified; CLI build |
-| **R027** | Browser build / candidate | SEM filter with response graph and TYPE icons; right effects chain runs only for sampler voices; owner-tested, USB audio untested; browser build |
-| **R022** | Earlier candidate / exact build | Working-state sample autosave and SYN sample-menu repair; offline checks pass, hardware confirmation pending |
-| **R020** | Earlier candidate / exact build | Accumulated sampler fixes, MIDI controls, SLICE persistence and startup guard; targeted owner cold-boot check passed |
-| **R014** | Earlier candidate / exact build | Initial FUNC + TUNE, SYN clear/undo and held SLICE boundary fixes |
-| **R013** | Earlier candidate / exact build | Adds confirmed sample-storage formatting; hardware setup and uploads verified |
-| **R012** | Stable; first-install limitation | Requires sample storage already initialized; lacks FORMAT SAMPLES |
-| **R011** | Previous stable / historical exact build | Sample Machines, browsing, Recorder and latest USB publication fix |
-| **T1E2** | Earlier stable | Sample Machines, browsing and 42-channel USB; no Recorder |
-| **R003** | Historical experimental | Recorder extension on the T1E2 baseline |
-| **R008** | Historical diagnostic | Recorder plus earlier USB publication diagnostics |
-
-Current limits:
-
-- **USB audio on R027:** untested. It was reported broken on the unpublished
-  R023/R024 SEM builds during their DSP overload and has not been rechecked
-  since R025.
-- **SEM DSP load:** SEM costs more DSP time than the stock filters. The emulator
-  attributes the R023/R024 overload to the duplicated right effects chain; with
-  R025's gating it predicts about 81.7% of the audio block on 16 voices. That
-  model excludes interrupts, cache, DMA and USB, and no hardware timing capture
-  has been taken yet.
-- **Transfer may stop on "SUCCESS! REBOOTING":** seen while installing R026. If
-  that screen stays up, switch the DN2 off and on; it then boots the new OS.
-- **R022 working-state recovery:** native replay preserves sample identities
-  through incremental backup and a fresh emulated boot. Physical reboot
-  confirmation is pending; a freeze or interrupted write can still lose queued
-  changes. Previously lost assignments cannot be reconstructed by this fix.
-- **iPhone USB freeze:** unresolved. R021/R022 do not change USB teardown or
-  controller-reset behavior.
-- **SLICE-grid export/import:** grids are stored in
-  separate `/.slc_<content key>` files on +Drive. Native Sound/project exports
-  contain only references, so they are not complete backups of slice edits.
-  Moving to another DN2 or restoring after formatting also requires those
-  companion files; automatic bundling and restoration are not implemented.
-  Same-device save/reload passed exact hardware comparison on R019. The owner
-  confirmed the saved grid survived an R020 cold boot; repeated-cycle endurance
-  and power loss during writes remain untested.
-- **Intermittent internal-sequencer hung notes:** still under investigation.
-  A bounded external-MIDI playback test did not reproduce them; it does not
-  establish internal-sequencer reliability.
-- **Recorder coverage:** MAIN recording/save/reopen has hardware confirmation;
-  not every input source, trimming case or power-cycle workflow is verified.
-- **USB endurance:** repeated instrumented project changes, long-running dense
-  workloads and exact end-to-end latency remain to be characterized.
-- **Coverage:** combined emulator cases cover controls, storage, voice allocation
-  and DSP rendering, with explicit fixtures. They do not establish full DT2
-  parity, real-time DSP headroom or every physical UI workflow.
-
-This port targets **Digitone II OS 1.11**, using **Digitakt II OS 1.16** as donor.
-It is version-specific; these recipes do not support the original Digitone or
-arbitrary OS revisions. Research builds modify device firmware. Keep a known-good
-recovery image privately.
-
 ## Private inputs
 
-The V1.x releases and R028, R027 and R022 build from these two exact local
+The V1.x releases build from these two exact local
 inputs. The builders verify their sizes and SHA-256 hashes against the
-committed release manifests (V1.0–V1.3, [R028](releases/r028.json),
-[R027](releases/r027.json), [R022](releases/r022.json)).
+committed release manifests.
 
 | Input | Purpose |
 | --- | --- |
 | Official **Digitone II OS 1.11 `.syx`** | Recipient firmware |
 | Official **Digitakt II OS 1.16 `.syx`** | Donor Machine code and UI assets |
 
-Obtain official firmware from Elektron and retain your own copies locally.
-The DT2 input is its **OS firmware**, not its factory sample library. These are
-build inputs for one DN2 update; a second instrument is not involved in building.
-
-**The V1.x releases, R028, R027 and R022 need no private sample bank.** They generate silent compatibility data for
-an unused legacy bank region. Load playable samples through Transfer after
-installation; see [sample loading](docs/samples.md).
-
-Exact historical targets R011, R008, R003 and T1E2 still require their original
-47,104-byte private test bank. That asset is not distributed and is not DT2
-factory content. Choose R028 for the current release candidate, or R012 for the
-stable two-file build when sample storage is already initialized.
-
 ## Build
 
 **The V1.x releases build in the browser on the [FrankenDN2
-site](https://nikov35.github.io/FrankenDN2/)**; R027 remains browser-buildable
-as a legacy target. The command-line builder below reproduces the V1.x
-releases and the R0xx targets — the default `--target` is **V1.3**. R023–R028
+site](https://nikov35.github.io/FrankenDN2/)**; The command-line builder below reproduces the V1.x
+releases — the default `--target` is **V1.3**. Historical R023–R028
 sources (SEM kernel, SHARC adapters, ColdFire revisions, the R028
 popup/persistence and gain patches) are wired into `build.py` — see
 [port/sem-filter](port/sem-filter/README.md) and
@@ -378,8 +269,7 @@ popup/persistence and gain patches) are wired into `build.py` — see
 
 Use macOS or Linux with Python 3.12+, Git, curl, Rust/Cargo, GNU Make, a host C
 compiler, Clang's preprocessor and zlib development headers. See
-[tool setup](port/tools/README.md) for the pinned dependencies. The builder does
-not open MIDI ports or flash a device.
+[tool setup](port/tools/README.md) for the pinned dependencies. Flash using official Transfer app.
 
 ### 1. Get the source and Python dependencies
 
@@ -397,35 +287,28 @@ Replace the example paths with your local files:
 
 ```sh
 python tools/check_inputs.py \
-  --dn2 /path/to/Digitone_II_OS1.11.syx \
-  --dt2 /path/to/Digitakt_II_OS1.16.syx
+  --dn2 ../Digitone_II_OS1.11.syx \
+  --dt2 ../Digitakt_II_OS1.16.syx
 ```
 
 Resolve any missing-input or hash error before continuing. This check does not
 change the input files.
 
-### 3. Build the toolchain and R028
+### 3. Build the toolchain and V1.x (or historical R0xx)
 
 ```sh
 python port/tools/bootstrap.py --prefix .toolchain --jobs 4
 python build.py \
-  --target R028 \
-  --dn2 /path/to/Digitone_II_OS1.11.syx \
-  --dt2 /path/to/Digitakt_II_OS1.16.syx \
-  --out /private/builds/R028.syx
+  --target V1.3 \
+  --dn2 ../Digitone_II_OS1.11.syx \
+  --dt2 ../Digitakt_II_OS1.16.syx \
+  --out ../builds/FrankenDN2-V1.3.syx
 ```
 
-`--target R028` selects this release; the default target (omitted) is the
-current release, V1.3. The output must be
-**outside this repository**. Existing outputs are never overwritten. Intermediate
+The output must be **outside this repository**. 
+Existing outputs are never overwritten. Intermediate
 firmware and diagnostic logs stay in the private temporary directory printed by
 the builder. Nothing is flashed automatically.
-
-Expected R028 output: **2,578,848 bytes**, SHA-256:
-
-```text
-5ff90adfecb2c665bab66c153cf6d97b3e540788ea71bfd900313c893e4bc5c9
-```
 
 The builder verifies MAIN, DSP and complete SysEx identities. The
 [R028 manifest](releases/r028.json) records the current output identity,
@@ -441,44 +324,6 @@ locally by `tools/build_recipes.py`, sha-gated against the manifests and
 committed; CI only stages them and refuses to stage a recipe that drifts from
 its manifest. [The browser guide](docs/browser.md) covers the site's trust
 model.
-
-Use `--target R027` for the legacy SEM candidate — its recipe still builds
-through the browser engine, though it is not in the site's dropdown —
-`--target R012` for the stable two-file build, or `--target R020`,
-`--target R014` and `--target R013` to reproduce earlier candidates.
-Use `--target R011`, `--target R008`, `--target R003` or `--target T1E2` only for
-historical exact reproduction. Those targets additionally require
-`--sample-bank /private/path/to/sample-bank.bin`. R028, R027, R022, R020, R014, R013 and R012
-reject that option so a private bank cannot accidentally enter the new build.
-
-## Documentation and contributions
-
-| Guide | Contents |
-| --- | --- |
-| [SEM filter](docs/sem-filter.md) | R027's SEM filter: sound, controls, display, sources and limits |
-| [Sample loading](docs/samples.md) | Transfer, +Drive, project slots, assignment and preview |
-| [Recorder](docs/recorder.md) | Recording, trimming, auditioning, saving and reopening |
-| [USB audio](docs/usb-research.md) | R011 publication fix and validation limits |
-| [Build tools](port/tools/README.md) | Pinned toolchain and local setup |
-| [Audit guide](docs/research-audits.md) | Offline checks and synthetic tests |
-| [Working-state and popup fixes](docs/research/2026-11-06-autosave.md) | R021/R022 defects, fixes, native-code evidence and hardware limits |
-| [R028 popup, persistence and gain](docs/research/2026-12-15-r028.md) | Sample-browser popup fix, sample persistence across Machine switches, +12 dB sample gain; root cause, fixes and hardware results |
-| [November 6 update](docs/research/2026-11-06.md) | R015–R020 fixes, cold-start regression, hardware results and remaining gaps |
-| [November 3 update](docs/research/2026-11-03.md) | Stable designation, project-change results and resolved sample report |
-| [Publication boundaries](docs/publication.md) | What belongs in this source-only repository |
-
-Useful contributions include reproducible bug reports, synthetic regression
-cases, clearer workflow documentation and improvements to the local
-build workflow. For a bug report, include the firmware target, Machine,
-steps to reproduce, USB mode/host buffer size where relevant, and whether the
-fault affects headphones, USB or both. For sample persistence issues, distinguish
-a reboot from explicitly loading a saved project, state whether loading had
-finished and the project was saved, and say whether +Drive files remain visible.
-
-Keep firmware, samples, generated disassemblies and raw device captures out of
-commits, issues, pull requests and releases. The repository contains original
-adapters, extraction/relocation recipes and factual address metadata; donor
-routines, fonts and graphics are extracted from private inputs locally.
 
 ## Credits and licence
 

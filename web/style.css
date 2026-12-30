@@ -61,7 +61,7 @@ h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -0.02em; }
 main { max-width: 1100px; margin: auto; padding: 0 24px; }
 section { scroll-margin-top: 16px; }
 .intro { padding: 56px 0 44px; }
-.builder, .sources { padding: 44px 0; border-top: 1px solid var(--border); }
+.builder { padding: 44px 0; border-top: 1px solid var(--border); }
 .builder h2, .sources h2 { margin: 0 0 20px; font-size: clamp(1.6rem, 3vw, 2.1rem); }
 
 /* ---- intro ---- */
@@ -92,6 +92,11 @@ section { scroll-margin-top: 16px; }
   gap: 24px;
   align-items: start;
 }
+/* Right column: the Files and build panel with Sources & licences stacked
+   under it (owner request 2026-12-30) -- the sources section follows the
+   files panel in flow instead of sitting below the tall features column.
+   On mobile the builder grid is one column, so the order is unchanged. */
+.column-stack { display: grid; gap: 24px; min-width: 0; }
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -133,9 +138,6 @@ select {
   text-decoration: none;
 }
 a.tag:hover { color: var(--accent); border-color: var(--accent); }
-.base-note { margin-top: 16px; font-size: 0.82rem; }
-.base-note summary { cursor: pointer; color: var(--muted); }
-.base-note p { color: var(--dim); max-width: 70ch; }
 
 /* file pickers */
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -262,11 +264,12 @@ code {
   overflow-wrap: anywhere;
 }
 
-/* ---- sources & licences ---- */
+/* ---- sources & licences (right column, under the files panel) ---- */
 .sources .lead { margin-bottom: 26px; }
 .donor-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  /* 230px so the half-width desktop column fits two cards per row */
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 16px;
 }
 .donor {

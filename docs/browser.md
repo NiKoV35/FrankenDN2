@@ -11,13 +11,15 @@ library is required.
    select both OS files and click **Build firmware**.
 3. When verification finishes, download the `.syx` file.
 
-The dropdown offers the V1.x line: **V1.0, V1.1 (V1.1d), V1.2 and V1.3**,
-each built on the R028 base — six sampler Machines, the SEM filter, Recorder,
-42-channel USB audio, sample-storage setup and slice persistence. Each
-release's feature panel lists its mods and the donor projects behind them;
-the panels and the Sources & licences section render from the committed
-release manifests and donor map, the same data the repo's attribution docs
-carry.
+The dropdown offers **V1.3 only** — the current release — as the single
+selectable build for now (owner decision 2026-12-30); the other V1.x
+manifests stay committed and their recipes stay staged, just not
+selectable. V1.3's feature panel lists every feature and mod the release
+carries — the eight base capabilities and the eight mods, with their
+sources and donors — mirroring the README's "What's in V1.3" table; the
+panel and the Sources & licences section render from the committed site
+data (`tools/build_site_data.py` generates it from the donor map, the
+release manifests and the curated panel constants).
 
 ## Trust model
 
@@ -82,23 +84,27 @@ can.
 
 1. The page renders dark and responsive; nav and sections follow design v2;
    the spinner CSS animates.
-2. The dropdown offers V1.0→V1.3 with the right labels; each selection swaps
-   the features panel; donor tags render.
+2. The dropdown offers V1.3 only, with the right label; the features panel
+   lists all sixteen features and mods (the README's "What's in V1.3"
+   table); source/donor tags render (donor chips link out).
 3. **Wrong-file precheck**: pick a non-OS file or a stale OS → an immediate
    fail-fast message naming the file; no worker starts (pinned:
    `tools/test_ui_core.mjs` precheck cases).
 4. **Build V1.3** with `~/IA/Digitone_II_OS1.11.syx` +
    `~/IA/Digitakt_II_OS1.16.syx` → the progress card advances → download
    `FrankenDN2_V1.3.syx`; its sha256 starts `6ee31b81…` (full value:
-   `releases/v1.3.json` → `outputs.sysex_sha256`). Repeat for V1.0
-   (`66746b13…`), V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`), and R027 through
-   its staged recipe if the engine path is exercised (`d7894e04…`).
+   `releases/v1.3.json` → `outputs.sysex_sha256`). V1.0 (`66746b13…`),
+   V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`) and R027 (`d7894e04…`) are out
+   of the dropdown for now — exercise them through their staged recipes
+   only if the engine path is exercised.
 5. Cancel mid-build → the spinner stops, the worker's message shows and the
    CTA re-enables — a stuck spinner reads as "still building" (pinned:
    `tools/test_ui_core.mjs` status-state cases).
-6. Sources section: every donor card links to its repo; the claude_line +
-   electron_note + repo URL render; compare against `THIRD_PARTY.md`
-   (pinned: `tests/test_site_data.py` donor/licence cross-reference).
+6. Sources section (desktop: right column, directly under the Files and
+   build panel; donor cards two per row): every donor card links to its
+   repo; the claude_line + elektron_note + repo URL render; compare
+   against `THIRD_PARTY.md` (pinned: `tests/test_site_data.py`
+   donor/licence cross-reference).
 7. Mobile width (≤ 800px): the builder columns stack; the nav collapses.
 
 **Handoff notes:**
