@@ -1,7 +1,17 @@
+// FrankenDN2 site flow: site-data -> dropdown/features -> pickers ->
+// precheck -> worker -> status card -> download. Pure presentation logic
+// (labels, identity precheck, status states) lives in ui-core.js.
+import { buildLabel, formatDownloadName, precheckIdentity, statusState } from './ui-core.js';
+
 const $ = (id) => document.getElementById(id);
+const FILE_KEYS = ['dn2', 'dt2'];
+// Display labels handed to precheckIdentity so a mismatch names the file.
+const FILE_LABELS = { dn2: 'Digitone II OS 1.11', dt2: 'Digitakt II OS 1.16' };
 const selected = new Map();
 const revisions = new Map();
-let release, worker, outputURL, buildRevision = 0;
+let siteData = null, release = null, releaseId = null;
+let worker = null, outputURL = null;
+let buildRevision = 0, loadRevision = 0, ctaEnabled = true;
 const hex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (buffer) => hex(await crypto.subtle.digest('SHA-256', buffer));
 
@@ -18,16 +28,187 @@ function setError(message = '') {
 }
 
 function updateReady() {
-  $('build').disabled = !!worker || !release || selected.size !== 2;
+  $('build').disabled = !ctaEnabled || !!worker || !release || selected.size !== FILE_KEYS.length;
 }
 
+// Render one statusState (ui-core) into the status card; the enabled flag
+// owns the CTA so a completed build holds it down and an error lifts it.
+function applyStatus(state) {
+  ctaEnabled = state.enabled;
+  $('spinner').hidden = !state.spinner;
+  $('build-status').textContent = state.text;
+  $('progress').value = state.percent;
+  updateReady();
+}
+
+function stopWorker() {
+  buildRevision++;
+  worker?.terminate();
+  worker = null;
+  $('inputs').disabled = false;
+  $('cancel').hidden = true;
+  updateReady();
+}
+
+function donorTag(name) {
+  const donor = siteData.donors.find((d) => d.name === name);
+  const el = document.createElement(donor ? 'a' : 'span');
+  el.className = 'tag';
+  el.textContent = name;
+  if (donor) {
+    el.href = donor.url;
+    el.target = '_blank';
+    el.rel = 'noopener';
+  }
+  return el;
+}
+
+function renderFeatures(entry) {
+  $('release-status').textContent = entry.status;
+  const host = $('features');
+  host.replaceChildren();
+  for (const feature of entry.features) {
+    const item = document.createElement('article');
+    item.className = 'feature-item';
+    const name = document.createElement('h4');
+    name.textContent = feature.name;
+    const summary = document.createElement('p');
+    summary.textContent = feature.summary;
+    const tags = document.createElement('p');
+    tags.className = 'tags';
+    for (const donor of feature.donors) tags.append(donorTag(donor));
+    item.append(name, summary, tags);
+    host.append(item);
+  }
+  const base = document.createElement('details');
+  base.className = 'base-note';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Base & lineage';
+  const text = document.createElement('p');
+  text.textContent = entry.base_note;
+  base.append(summary, text);
+  host.append(base);
+}
+
+function renderSources() {
+  const host = $('donors');
+  host.replaceChildren();
+  for (const donor of siteData.donors) {
+    const card = document.createElement('article');
+    card.className = 'donor';
+    const name = document.createElement('h3');
+    const link = document.createElement('a');
+    link.href = donor.url;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = donor.name;
+    name.append(link);
+    const repo = document.createElement('p');
+    repo.className = 'donor-repo';
+    repo.textContent = donor.repo;
+    const licence = document.createElement('p');
+    licence.className = 'donor-licence';
+    licence.textContent = donor.licence;
+    const what = document.createElement('p');
+    what.className = 'donor-what';
+    what.textContent = donor.what;
+    card.append(name, repo, licence, what);
+    host.append(card);
+  }
+}
+
+function renderFooter() {
+  $('claude-line').textContent = siteData.claude_line;
+  $('electron-note').textContent = siteData.electron_note;
+  $('repo-link').href = siteData.repo_url;
+  $('repo-link').textContent = siteData.repo_url.replace(/^https?:\/\//, '');
+}
+
+function renderDropdown() {
+  const select = $('release');
+  select.replaceChildren();
+  for (const entry of siteData.builds) {
+    const option = document.createElement('option');
+    option.value = entry.id;
+    option.textContent = buildLabel(entry);
+    select.append(option);
+  }
+  select.value = siteData.builds.at(-1).id; // the latest release by default
+}
+
+function validateSiteData(data) {
+  if (data?.schema !== 1 || !Array.isArray(data.builds) || data.builds.length === 0 ||
+      !Array.isArray(data.donors)) {
+    throw new Error('Site data is incomplete. This page is not ready to build.');
+  }
+  for (const entry of data.builds) {
+    if (typeof entry.id !== 'string' || !entry.id || typeof entry.label !== 'string' ||
+        typeof entry.manifest_name !== 'string' || typeof entry.status !== 'string' ||
+        typeof entry.base_note !== 'string' || !Array.isArray(entry.features)) {
+      throw new Error('Site data is incomplete. This page is not ready to build.');
+    }
+  }
+}
+
+async function loadRelease(id) {
+  const response = await fetch(`./recipes/${encodeURIComponent(id)}/release.json`, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`The ${id} build record is unavailable. Reload the page before choosing files.`);
+  const candidate = await response.json();
+  if (candidate.build !== id || !Number.isSafeInteger(candidate.outputs?.sysex_bytes) ||
+      candidate.outputs.sysex_bytes <= 0 || !/^[a-f0-9]{64}$/.test(candidate.outputs?.sysex_sha256)) {
+    throw new Error('The build record is incomplete. This release is not ready to build.');
+  }
+  for (const key of FILE_KEYS) {
+    const input = candidate.inputs?.[key];
+    if (!Number.isSafeInteger(input?.bytes) || input.bytes <= 0 || !/^[a-f0-9]{64}$/.test(input?.sha256)) {
+      throw new Error('The input manifest failed validation.');
+    }
+  }
+  return candidate;
+}
+
+// Dropdown change (and first load): load the release record, render its
+// features panel, re-arm the pickers and re-check any already-picked files
+// against this release's inputs.
+async function selectRelease() {
+  const revision = ++loadRevision;
+  releaseId = $('release').value;
+  stopWorker();
+  clearOutput();
+  setError();
+  ctaEnabled = true;
+  $('spinner').hidden = true;
+  $('progress').value = 0;
+  const entry = siteData.builds.find((b) => b.id === releaseId);
+  if (entry) renderFeatures(entry);
+  $('build-status').textContent = 'Loading the build record…';
+  try {
+    const loaded = await loadRelease(releaseId);
+    if (revision !== loadRevision) return;
+    release = loaded;
+    $('inputs').disabled = false;
+    $('build-status').textContent = 'Select both files to begin.';
+  } catch (error) {
+    if (revision !== loadRevision) return;
+    release = null;
+    $('inputs').disabled = true;
+    $('build-status').textContent = error.message;
+    setError(error.message);
+  }
+  for (const key of FILE_KEYS) if (revision === loadRevision && $(key).files[0]) await selectFile(key);
+  updateReady();
+}
+
+// File pickers: hash and precheckIdentity immediately on selection -- the
+// build fails fast here, before any worker runs (review focus #1).
 async function selectFile(key) {
   const revision = (revisions.get(key) || 0) + 1;
   revisions.set(key, revision);
   selected.delete(key);
   clearOutput();
   setError();
-  updateReady();
+  ctaEnabled = true;
+  $('spinner').hidden = true;
   $('progress').value = 0;
   $('build-status').textContent = 'Select both files to begin.';
   const file = $(key).files[0];
@@ -36,12 +217,13 @@ async function selectFile(key) {
   if (!file) { status.textContent = ''; return; }
   status.textContent = 'Checking file…';
   try {
-    const expected = release.inputs[key];
+    if (!release) throw new Error('The build record is unavailable. Reload the page before choosing files.');
     if (!file.name.toLowerCase().endsWith('.syx')) throw new Error('Choose the extracted .syx file, not a ZIP archive.');
-    if (file.size !== expected.bytes) throw new Error('File size does not match the required official OS. Check the version and choose its original .syx file.');
+    const expected = release.inputs[key];
     const actual = await digest(await file.arrayBuffer());
     if (revisions.get(key) !== revision) return;
-    if (actual !== expected.sha256) throw new Error('This file does not match the required official OS. Use an unmodified copy of the version shown above.');
+    const check = precheckIdentity({ bytes: file.size, sha256: actual }, expected, FILE_LABELS[key]);
+    if (!check.ok) throw new Error(check.message);
     selected.set(key, file);
     zone.classList.add('valid');
     status.textContent = `${file.name} — verified`;
@@ -50,101 +232,96 @@ async function selectFile(key) {
     zone.classList.add('invalid');
     status.textContent = error.message;
   }
-  if (selected.size === 2) $('build-status').textContent = 'Files verified. Ready.';
-  updateReady();
-}
-
-function stopWorker() {
-  worker?.terminate();
-  worker = null;
-  $('inputs').disabled = false;
-  $('cancel').hidden = true;
+  if (selected.size === FILE_KEYS.length) $('build-status').textContent = 'Files verified. Ready.';
   updateReady();
 }
 
 $('cancel').addEventListener('click', () => {
-  buildRevision++;
   stopWorker();
   clearOutput();
+  ctaEnabled = true;
+  $('spinner').hidden = true;
   $('progress').value = 0;
   $('build-status').textContent = 'Cancelled. Ready to try again.';
+  updateReady();
 });
 
 $('build').addEventListener('click', async () => {
-  if (worker || selected.size !== 2 || !release) return;
+  if (worker || selected.size !== FILE_KEYS.length || !release) return;
   const revision = ++buildRevision;
   clearOutput();
   setError();
   $('inputs').disabled = true;
   $('cancel').hidden = false;
-  $('build-status').textContent = 'Preparing local build…';
-  $('progress').value = 0;
+  applyStatus(statusState({ type: 'progress', message: 'Preparing local build…', progress: 0 }));
   const fail = (message) => {
     if (revision !== buildRevision) return;
     stopWorker();
     clearOutput();
     setError(message);
-    $('build-status').textContent = 'Build failed.';
+    applyStatus(statusState({ type: 'error', message }));
   };
   try {
-    worker = new Worker('./build-worker.js', {type: 'module'});
+    worker = new Worker('./build-worker.js', { type: 'module' });
     updateReady();
-    worker.onerror = (event) => { event.preventDefault(); fail('The local builder could not run. Reload the page and retry in a current browser.'); };
-    worker.onmessage = async ({data}) => {
+    worker.onerror = (event) => {
+      event.preventDefault();
+      fail('The local builder could not run. Reload the page and retry in a current browser.');
+    };
+    worker.onmessage = async ({ data }) => {
       if (revision !== buildRevision) return;
-      if (data.type === 'progress') {
-        $('build-status').textContent = String(data.message || 'Building…');
-        if (Number.isFinite(data.progress)) $('progress').value = Math.max(0, Math.min(100, data.progress));
-      } else if (data.type === 'error') {
-        fail(String(data.message || 'The build failed its checks.'));
-      } else if (data.type === 'complete') {
+      if (data.type === 'complete') {
         try {
-          $('build-status').textContent = 'Verifying the completed firmware…';
-          if (!(data.buffer instanceof ArrayBuffer) || data.buffer.byteLength !== release.outputs.sysex_bytes) throw new Error('Output size verification failed. The firmware cannot be downloaded.');
+          applyStatus(statusState({ type: 'progress', message: 'Verifying the completed firmware…', progress: 99 }));
+          if (!(data.buffer instanceof ArrayBuffer) || data.buffer.byteLength !== release.outputs.sysex_bytes) {
+            throw new Error('Output size verification failed. The firmware cannot be downloaded.');
+          }
           const actual = await digest(data.buffer);
           if (revision !== buildRevision) return;
           if (actual !== release.outputs.sysex_sha256) throw new Error('Output hash verification failed. The firmware cannot be downloaded.');
           stopWorker();
-          outputURL = URL.createObjectURL(new Blob([data.buffer], {type: 'application/octet-stream'}));
+          outputURL = URL.createObjectURL(new Blob([data.buffer], { type: 'application/octet-stream' }));
           $('download').href = outputURL;
-          $('download').download = `Digitone_II_OS1.11_DT2_SAMPLERS_${release.build}_PUBLIC.syx`;
+          $('download').download = formatDownloadName(releaseId);
           $('output-hash').textContent = actual;
-          $('result-summary').textContent = `${release.build} · ${data.buffer.byteLength.toLocaleString()} bytes · Verified`;
+          $('result-summary').textContent = `${releaseId} · ${data.buffer.byteLength.toLocaleString()} bytes · Verified`;
           $('result').hidden = false;
-          $('progress').value = 100;
-          $('build-status').textContent = 'Verified. Ready to download.';
           $('download').focus();
+          applyStatus(statusState({ type: 'complete' }));
         } catch (error) { fail(error.message); }
+      } else {
+        // progress + error both render through statusState; an error stops
+        // the spinner, shows the worker's message and re-enables the CTA
+        // (review focus #3).
+        applyStatus(statusState(data));
+        if (data.type === 'error') {
+          stopWorker();
+          clearOutput();
+          setError(String(data.message || 'The build failed its checks.'));
+        }
       }
     };
-    const [dn2, dt2] = await Promise.all(['dn2', 'dt2'].map((key) => selected.get(key).arrayBuffer()));
+    const [dn2, dt2] = await Promise.all(FILE_KEYS.map((key) => selected.get(key).arrayBuffer()));
     if (revision !== buildRevision) return;
-    worker.postMessage({type: 'build', inputs: {dn2, dt2}}, [dn2, dt2]);
+    worker.postMessage({ type: 'build', release: releaseId, inputs: { dn2, dt2 } }, [dn2, dt2]);
   } catch (error) { fail(error.message); }
 });
 
-for (const key of ['dn2', 'dt2']) $(key).addEventListener('change', () => selectFile(key));
+for (const key of FILE_KEYS) $(key).addEventListener('change', () => selectFile(key));
 
 try {
   if (!crypto.subtle) throw new Error('Open this page over HTTPS or localhost to enable file verification.');
-  const response = await fetch('./release.json', {cache: 'no-cache'});
-  if (!response.ok) throw new Error('The build manifest is unavailable. Reload the page before choosing files.');
-  const candidate = await response.json();
-  if (!/^R\d{3}$/.test(candidate.build) || !Number.isSafeInteger(candidate.outputs?.sysex_bytes) || candidate.outputs.sysex_bytes <= 0 || !/^[a-f0-9]{64}$/.test(candidate.outputs?.sysex_sha256)) throw new Error('The build manifest is incomplete. This release is not ready to build.');
-  for (const key of ['dn2', 'dt2']) {
-    const input = candidate.inputs?.[key];
-    if (!Number.isSafeInteger(input?.bytes) || input.bytes <= 0 || !/^[a-f0-9]{64}$/.test(input?.sha256)) throw new Error('The input manifest failed validation.');
-  }
-  release = candidate;
-  $('release-name').textContent = release.build;
-  const stable = release.status === 'stable';
-  const storageWarning = Boolean(release.first_install_warning);
-  $('release-status').textContent = storageWarning ? `${release.build} · First-time storage setup missing. New users should wait.` : stable ? 'Stable release.' : `${release.build} candidate · Owner-tested; USB audio untested. R012 remains stable.`;
-  $('release-status').classList.toggle('candidate', !stable || storageWarning);
-  $('release-notes').href = `https://github.com/armio/dn2-dt2-firmware-research/blob/main/releases/${release.build.toLowerCase()}.json`;
-  $('inputs').disabled = false;
+  const response = await fetch('./site-data.json', { cache: 'no-cache' });
+  if (!response.ok) throw new Error('Site data is unavailable. Reload the page before building.');
+  siteData = await response.json();
+  validateSiteData(siteData);
+  renderDropdown();
+  renderSources();
+  renderFooter();
+  $('release').addEventListener('change', () => selectRelease());
+  await selectRelease();
 } catch (error) {
-  $('release-name').textContent = 'Build unavailable';
   $('release-status').textContent = error.message;
+  $('build-status').textContent = error.message;
   setError(error.message);
 }

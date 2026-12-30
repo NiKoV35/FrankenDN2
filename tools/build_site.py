@@ -19,12 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILDS = {'R027': 'releases/r027.json', 'V1.0': 'releases/v1.0.json',
           'V1.1': 'releases/v1.1d.json', 'V1.2': 'releases/v1.2.json',
           'V1.3': 'releases/v1.3.json'}
-# Flat site assets: the tuple the single-release builder staged, minus the
-# per-release recipe.json/release.json (they stage under recipes/<R>/ now).
-# site-data.json and ui-core.js join this tuple in Task 8 -- not here.
+# Flat site assets staged verbatim: the tuple the single-release builder
+# staged, minus the per-release recipe.json/release.json (they stage under
+# recipes/<R>/ now), plus ui-core.js (pure UI helpers) and site-data.json
+# (donor map + per-release feature panels) joining in Task 8.
 FILES = ('index.html', 'style.css', 'app.js', 'build-worker.js', 'recipe.js',
          'firmware-codec.js', 'generated.js', 'codec-native.mjs', 'codec-native.wasm',
-         'codec-LICENSE.txt', 'sem-kernel-LICENSE.txt')
+         'codec-LICENSE.txt', 'sem-kernel-LICENSE.txt', 'ui-core.js', 'site-data.json')
 # codec-native.mjs/.wasm + codec-LICENSE.txt are machine-local, gitignored
 # outputs (web/build-codec.sh, emsdk-pinned); CI builds them before staging,
 # so the strict missing-asset gate below stays.
