@@ -71,6 +71,53 @@ file verification requires HTTPS or localhost. `tools/build_site.py` stages
 behind the same provenance and review checks the commit-time gates enforce,
 and never packages firmware inputs or outputs.
 
+### Manual browser checklist (owner-run)
+
+Serve the staged site as above, then work through this list. Where an
+automated gate exists, it is named — the checklist covers what no unit test
+can.
+
+1. The page renders dark and responsive; nav and sections follow design v2;
+   the spinner CSS animates.
+2. The dropdown offers V1.0→V1.3 with the right labels; each selection swaps
+   the features panel; donor tags render.
+3. **Wrong-file precheck**: pick a non-OS file or a stale OS → an immediate
+   fail-fast message naming the file; no worker starts (pinned:
+   `tools/test_ui_core.mjs` precheck cases).
+4. **Build V1.3** with `~/IA/Digitone_II_OS1.11.syx` +
+   `~/IA/Digitakt_II_OS1.16.syx` → the progress card advances → download
+   `FrankenDN2_V1.3.syx`; its sha256 starts `6ee31b81…` (full value:
+   `releases/v1.3.json` → `outputs.sysex_sha256`). Repeat for V1.0
+   (`66746b13…`), V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`), and R027 through
+   its staged recipe if the engine path is exercised (`d7894e04…`).
+5. Cancel mid-build → the spinner stops, the worker's message shows and the
+   CTA re-enables — a stuck spinner reads as "still building" (pinned:
+   `tools/test_ui_core.mjs` status-state cases).
+6. Sources section: every donor card links to its repo; the claude_line +
+   electron_note + repo URL render; compare against `THIRD_PARTY.md`
+   (pinned: `tests/test_site_data.py` donor/licence cross-reference).
+7. Mobile width (≤ 800px): the builder columns stack; the nav collapses.
+
+**Handoff notes:**
+
+- The owner runs the browser checks and every flash — Claude never flashes.
+- The site URLs in README.md and this file point at
+  `https://nikov35.github.io/FrankenDN2/` — they resolve only once the owner
+  enables GitHub Pages. With a custom domain it is a one-line update in
+  README.md + docs/browser.md.
+- Visual fidelity (item 1): the intro chips follow the committed design-doc
+  transcription — six sample-Machines chips plus the local/verified/reversible
+  chips. The brainstorm mockup (outside the repo) showed three state chips
+  ("V1.3 — current release / hardware-confirmed / donor-free build chain"),
+  an intro kicker "OPEN HARDWARE MOD · AGPL-3.0" and a bottom strip
+  "FrankenDN2 · AGPL-3.0-or-later · builds stay on your device". If the
+  mockup's arrangement reads better at review, say so — it is a one-line
+  tweak.
+- Items 4–5 need the real codec: run `sh web/build-codec.sh` (Emscripten
+  4.0.22) before staging. Without Emscripten locally the page still renders
+  and items 1–3 and 6–7 work, but a build fails when the worker loads the
+  codec — check those two items on the deployed Pages site instead.
+
 ## Regenerating the recipes
 
 Recipe regeneration is a local, committed step, never CI. With the two

@@ -86,7 +86,7 @@ remains the stable target.
 
 ## Building
 
-The [browser patcher](https://armio.github.io/dn2-dt2-firmware-research/)
+The [FrankenDN2 browser patcher](https://nikov35.github.io/FrankenDN2/)
 builds R027 from your official DN2 OS 1.11 and DT2 OS 1.16 files. Two small
 tables are computed locally from your DN2 OS during that build: the graph's
 log-cutoff table, from the DN2's own cutoff curve, and the TYPE icons, from the

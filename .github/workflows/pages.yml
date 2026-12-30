@@ -39,6 +39,7 @@ jobs:
           python3 tools/test_browser_recipe.py
           python3 tools/test_build_site.py
           node tools/test_browser_recipe.mjs
+          node tools/test_ui_core.mjs
       # Recipes are generated locally and committed; CI never runs tools/build_recipes.py -- it only stages.
       - name: Stage public browser assets
         run: python3 tools/build_site.py --out build/site
