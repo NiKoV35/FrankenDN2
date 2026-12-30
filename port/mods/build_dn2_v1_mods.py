@@ -53,8 +53,15 @@ UI mods, stamp ``V1.2``.
 
 ``--v1.3`` builds V1.3 = the V1.2 set followed by the ``specs_v13`` sysmeter
 (the dn2-wishes SYSTEM METER port, CPU+RAM scope; owner hotkey: a 2 s VOICE
-hold opens it, NO closes it), stamp ``V1.3``. ``--mods``/``--proof-zone`` are
-refused under ``--v1.3``; ``--v1.1``/``--v1.2``/``--v1.3`` are pairwise
+hold opens it, NO closes it), stamp ``V1.3``.
+
+``--v1.4`` builds V1.4 = the V1.3 set followed by ``specs_v14`` plockfix --
+the pure revert of sampfix Fix A's three held-trig defer-tail redirects (the
+parameter-lock screen-escape fix: Fix A's trampoline cleared the busy byte
+that gates the p-lock locked-value display on every parameter move while a
+trig was held; owner hardware bisect 2026-12-30: bug introduced in the V1.1
+line, V1.0 clean), stamp ``V1.4``. ``--mods``/``--proof-zone`` are refused
+under ``--v1.4``; ``--v1.1``/``--v1.2``/``--v1.3``/``--v1.4`` are pairwise
 mutually exclusive.
 
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
@@ -88,6 +95,7 @@ import scan as v1_scan  # noqa: E402
 import specs as v1_specs  # noqa: E402
 import specs_v11 as v11_specs  # noqa: E402
 import specs_v13 as v13_specs  # noqa: E402
+import specs_v14 as v14_specs  # noqa: E402
 
 BASE = v1_image.BASE
 CUT = v1_image.CUT
@@ -205,9 +213,9 @@ def reexpand(staged: bytes) -> bytes:
 
 
 def build(parent, out, mods=None, proof_zone=False, v11=False,
-          v12=False, v13=False) -> dict:
-    """Build the V1.0 (or V1.1, V1.2, or V1.3) image from the R028 parent;
-    write to ``out``.
+          v12=False, v13=False, v14=False) -> dict:
+    """Build the V1.0 (or V1.1, V1.2, V1.3, or V1.4) image from the R028
+    parent; write to ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
     ``specs_v11`` UI mods, stamp ``V1.1``. ``v12=True`` builds V1.2: the four
@@ -215,10 +223,13 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     hardware A/B 2026-12-28) followed by the same ``specs_v11`` UI mods, stamp
     ``V1.2``. ``v13=True`` builds V1.3: the V1.2 set followed by the
     ``specs_v13`` sysmeter (the dn2-wishes SYSTEM METER port, CPU+RAM scope,
-    owner hotkey: 2 s VOICE hold opens, NO closes), stamp ``V1.3``. All three
-    refuse ``mods`` (no partial selection) and ``proof_zone``; the flags are
-    pairwise mutually exclusive. The neither-flag path is byte-identical to
-    the V1.0 stage.
+    owner hotkey: 2 s VOICE hold opens, NO closes), stamp ``V1.3``.
+    ``v14=True`` builds V1.4: the V1.3 set followed by ``specs_v14``
+    plockfix (the pure revert of sampfix Fix A's three held-trig defer-tail
+    redirects -- the parameter-lock screen-escape fix), stamp ``V1.4``. All
+    four refuse ``mods`` (no partial selection) and ``proof_zone``; the flags
+    are pairwise mutually exclusive. The neither-flag path is byte-identical
+    to the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
     anything is written to ``out``.
@@ -226,7 +237,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     parent, out = Path(parent).resolve(), Path(out).resolve()
     _check_out(out, parent)
     flags = [name for name, on in (('--v1.1', v11), ('--v1.2', v12),
-                                   ('--v1.3', v13)) if on]
+                                   ('--v1.3', v13), ('--v1.4', v14)) if on]
     if len(flags) > 1:
         raise ValueError(f'{flags} are mutually exclusive')
     if v11:
@@ -254,6 +265,15 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
             raise ValueError('--v1.3 and --proof-zone are mutually exclusive')
         selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
                     + v13_specs.SPECS_V13)
+    elif v14:
+        if mods is not None:
+            raise ValueError('--v1.4 applies the full V1.4 mod set (the V1.3 '
+                             'set + plockfix, the sampfix Fix A revert); '
+                             '--mods must not be combined with it')
+        if proof_zone:
+            raise ValueError('--v1.4 and --proof-zone are mutually exclusive')
+        selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
+                    + v13_specs.SPECS_V13 + v14_specs.SPECS_V14)
     else:
         selected = _select_mods(mods, proof_zone)
 
@@ -265,7 +285,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     mods_applied = []
     chunks = []  # (mod_id, chunk RAM VA, blob) for specs carrying `code`
     for mod_id in selected:
-        spec = (v13_specs.load(mod_id) if mod_id in v13_specs.SPECS_V13
+        spec = (v14_specs.load(mod_id) if mod_id in v14_specs.SPECS_V14
+                else v13_specs.load(mod_id) if mod_id in v13_specs.SPECS_V13
                 else v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
                 else v1_specs.load(mod_id))
         v1_apply.apply(image_buf, spec, mod_id)
@@ -277,7 +298,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
 
     stamp_id = (b'PRF1' if proof_zone
                 else b'V1.1' if v11 else b'V1.2' if v12
-                else b'V1.3' if v13 else b'V1.0')
+                else b'V1.3' if v13 else b'V1.4' if v14
+                else b'V1.0')
     v1_image.stamp(image_buf, stamp_id)
 
     # Placement (rulings B1/B3): ONLY scan.plan; append past the parent
@@ -357,7 +379,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     doc = copy.deepcopy(receipt)
     build_id = ('V1.0-PROOF' if proof_zone
                 else 'V1.1' if v11 else 'V1.2' if v12
-                else 'V1.3' if v13 else 'V1.0')
+                else 'V1.3' if v13 else 'V1.4' if v14
+                else 'V1.0')
     staged_sha = v1_image.sha(staged)
     expanded_sha = v1_image.sha(intended_bytes)
     if proof_zone:
@@ -450,9 +473,15 @@ def main(argv=None):
                         help='V1.3 build: the V1.2 set + the sysmeter '
                              '(specs_v13, the dn2-wishes SYSTEM METER port, '
                              'CPU+RAM scope), stamp V1.3')
+    parser.add_argument('--v1.4', dest='v14', action='store_true',
+                        help='V1.4 build: the V1.3 set + plockfix '
+                             '(specs_v14, the pure revert of sampfix Fix A\'s '
+                             'three held-trig defer-tail redirects -- the '
+                             'parameter-lock screen-escape fix, owner '
+                             'hardware bisect 2026-12-30), stamp V1.4')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
-          v11=args.v11, v12=args.v12, v13=args.v13)
+          v11=args.v11, v12=args.v12, v13=args.v13, v14=args.v14)
 
 
 if __name__ == '__main__':

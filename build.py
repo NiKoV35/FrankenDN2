@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the V1.3 release (default) from two official OS files, or reproduce an earlier release."""
+"""Build the V1.3 release (default; V1.4 available behind --target) from two official OS files, or reproduce an earlier release."""
 import argparse
 import hashlib
 import importlib.util
@@ -33,6 +33,11 @@ def build(args):
         return module.build(args)
     if args.target == 'V1.3':
         spec = importlib.util.spec_from_file_location('v13_build', ROOT/'port/mods/build_v13.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.build(args)
+    if args.target == 'V1.4':
+        spec = importlib.util.spec_from_file_location('v14_build', ROOT/'port/mods/build_v14.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module.build(args)
@@ -144,8 +149,8 @@ def main():
     for name in ('dn2', 'dt2', 'out'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--sample-bank', type=Path, help='Required only to reproduce historical targets')
-    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028', 'V1.0', 'V1.1', 'V1.2', 'V1.3'), default='V1.3',
-                        help='V1.3 (default: the hardware-confirmed release -- V1.2 plus the sysmeter, the dn2-wishes SYSTEM METER port in CPU+RAM scope -- gated against releases/v1.3.json), V1.2 (the hardware-confirmed predecessor -- V1.1d minus sendloop, the meter-lag fix -- gated against releases/v1.2.json), V1.1 (the confirmed predecessor, gated against releases/v1.1d.json) or R028/R012/R013/R014/R020/R022/R027 from two OS files; historical R011/T1E2/R003/R008')
+    parser.add_argument('--target', choices=('T1E2', 'R003', 'R008', 'R011', 'R012', 'R013', 'R014', 'R020', 'R022', 'R027', 'R028', 'V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4'), default='V1.3',
+                        help='V1.3 (default: the hardware-confirmed release -- V1.2 plus the sysmeter, the dn2-wishes SYSTEM METER port in CPU+RAM scope -- gated against releases/v1.3.json), V1.4 (the p-lock fix -- V1.3 plus plockfix, the revert of sampfix Fix A\'s three held-trig defer-tail redirects -- gated against releases/v1.4.json; awaiting the owner\'s hardware confirmation), V1.2 (the hardware-confirmed predecessor -- V1.1d minus sendloop, the meter-lag fix -- gated against releases/v1.2.json), V1.1 (the confirmed predecessor, gated against releases/v1.1d.json) or R028/R012/R013/R014/R020/R022/R027 from two OS files; historical R011/T1E2/R003/R008')
     parser.add_argument('--toolchain', type=Path, default=ROOT/'.toolchain/paths.json')
     parser.add_argument('--work', type=Path, help='Fresh directory outside the source tree; default: system temporary directory')
     args = parser.parse_args()

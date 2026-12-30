@@ -1,0 +1,10 @@
+{
+  "origin": "frankendn2-original",
+  "notes": "V1.4 plockfix spec: the pure revert of sampfix Fix A's three held-trig defer-tail redirects -- the parameter-lock screen-escape fix (owner-reported; hardware bisect 2026-12-30: bug introduced in the V1.1 line, V1.0 clean). Guard bytes re-verified against the R028 expanded projection (the stock tails, the V1.0-clean lineage) and the post-sampfix state (the tails, the Fix A trampoline at 0x4028DAC0, the Fix B site at 0x4005E846) at generation time. sampfix Fix B and the V1.1d refcount fix are untouched: only the three redirects revert; the trampoline stays intact as dead code (fully reversible).",
+  "files": {
+    "plockfix.json": {
+      "sha256": "d005ebcab3210edfd7a0aaf256010a9500c2e3fd0fc9737de1b9db80f85123cb",
+      "source": "hand-written revert spec: 3 edits (0x4006500C / 0x400650A8 / 0x40065160: 4eb94028dac0 -> 4eb940055ca6, stock jsr clear-slots 0x40055CA6 restored) + 5 guards (the 3 tail sites in their post-sampfix state, the sampfix trampoline 0x4028DAC0 = 206f0004422802684ef940055ca6 intact as dead code, the Fix B site 0x4005E846 = 47abf274 intact). Root cause traced in Ghidra on the V1.3 staged section: the busy byte owner+0x268 gates the p-lock locked-value display (lock-scan closures in getter 0x4006538E, SYN drawer 0x40017AE8, row drawer 0x4006448A run only when busy!=0 at draw time); Fix A's trampoline clrb'd it at every held-trig defer tail, stock persists it until the page round-trip heal 0x40055C22"
+    }
+  }
+}

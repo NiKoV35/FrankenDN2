@@ -1,0 +1,45 @@
+{
+  "os": "Digitone II 1.11 (R028-pinned)",
+  "edits": [
+    {
+      "va": 1074155532,
+      "stock": "4eb94028dac0",
+      "new": "4eb940055ca6",
+      "what": "plockfix: defer-A tail (0x4006500C) jsr sampfix_tramp (0x4028DAC0) -> stock jsr clear-slots (0x40055CA6). Pure revert of sampfix Fix A's busy-clear redirect. ROOT CAUSE (proved in Ghidra on the V1.3 staged section + owner hardware bisect 2026-12-30, bug introduced in the V1.1 line, V1.0 clean): Fix A's trampoline opens with `clrb owner+0x268`, clearing the persistent busy byte at the tail of every held-trig defer job. busy!=0 at draw time is the parameter-lock locked-value display gate: the getter (0x4006538E), the SYN/context drawer (0x40017AE8) and the row drawer (0x4006448A) run the lock-scan closure only when busy!=0. Stock leaves busy=1 after every held-trig parameter move until a page round-trip heal (0x40055C22) redraws; V1.1+ cleared it on every move, so the very next draw showed the default display while the trig pad was still held -- the screen 'left parameter-lock mode' on all pages (three defer handlers wired into 11 view vtables) and on all machines (one global byte). Locks themselves still recorded (the scan runs before the clear). Stock keeps busy=1 here; the revert restores that. The sampfix trampoline itself is left intact as dead code (fully reversible)."
+    },
+    {
+      "va": 1074155688,
+      "stock": "4eb94028dac0",
+      "new": "4eb940055ca6",
+      "what": "plockfix: defer-B tail (0x400650A8, ParameterPageView vtable slot 39) jsr sampfix_tramp -> stock jsr clear-slots (0x40055CA6); same Fix A revert, root cause in the defer-A tail's what text"
+    },
+    {
+      "va": 1074155872,
+      "stock": "4eb94028dac0",
+      "new": "4eb940055ca6",
+      "what": "plockfix: defer-C tail (0x40065160, ParameterPageView vtable slot 40) jsr sampfix_tramp -> stock jsr clear-slots (0x40055CA6); same Fix A revert, root cause in the defer-A tail's what text"
+    }
+  ],
+  "guards": [
+    {
+      "va": 1074155532,
+      "bytes": "4eb94028dac0"
+    },
+    {
+      "va": 1074155688,
+      "bytes": "4eb94028dac0"
+    },
+    {
+      "va": 1074155872,
+      "bytes": "4eb94028dac0"
+    },
+    {
+      "va": 1076419264,
+      "bytes": "206f0004422802684ef940055ca6"
+    },
+    {
+      "va": 1074128966,
+      "bytes": "47abf274"
+    }
+  ]
+}
