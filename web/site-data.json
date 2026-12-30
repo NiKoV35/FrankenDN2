@@ -1,0 +1,228 @@
+{
+  "schema": 1,
+  "repo_url": "https://github.com/NiKoV35/FrankenDN2",
+  "claude_line": "Built with Claude Code from Anthropic using a local LLM model.",
+  "electron_note": "Electron firmware is never redistributed; you supply your own OS files.",
+  "builds": [
+    {
+      "base_note": "Base: the R028 stage output -- six sampler Machines, SEM filter (R023-R027), Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix, plus R028's unchanged DSP section 7 (+12 dB sample-Machine gain patch). Research lineage: SEM kernel from grame-cncm/faustlibraries (STK-4.3-style) with SpotlightKid/faustfilters as reference; usbprobe/sysinfo method lineage irpina/digiemu + De-Pattern/dn2mk2-firmware; audit methods naturarum/dn2-cfw; SHARC-rules research complex-ping/digitone-2-modding-skill; tooling m-dwyer/digikit, js216/selache, mischa85/elektron-firmware-tool, GNU binutils; upstream lineage armio/dn2-dt2-firmware-research.",
+      "features": [
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "sendloop",
+          "summary": "The DSP frame send's copy loop rewritten in place: 4 instructions per frame word instead of 7 (one 24-byte edit at 0x400cf912; no copier, no chunks). The instrument sends the same frame to the DSP; the ColdFire spends about 4 points of a frame less in the audio interrupt, stopped and playing (dnfw measured on the unit 2026-11-15). No user-visible change."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "directjump",
+          "summary": "Direct jump: a pattern cued in the PTN view starts at the next step, from the playing pattern's position (switch in the PTN view - UP on / DOWN off, title-bar message, [PTN] magenta when on; saved with settings; program changes, chains and songs keep stock's change except one between a jump's cue and the jump). Nine hook edits plus a 1,196 B chunk at 0x46790000, copied at boot by the generated mini-copier chained off the retargeted bootstrap jmp (0x403aa3b8)."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "midiarp",
+          "summary": "The arpeggiator on MIDI tracks: opens the ARPEGGIATOR menu on MIDI tracks, sends an arp-enabled MIDI track's notes through the ISR's arpeggiator, and turns each note it plays into a MIDI record on the ISR's batch. Seven edits plus a 592 B chunk at 0x467d0000. Upstream dnfw hardware pass 2026-09-17 (arp-midi-play4); the #179 layered-copy fix (2026-10-03) is emulator-verified upstream, not yet on the instrument."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "reloadconfirm",
+          "summary": "Reload confirm: an opt-in YES/NO prompt before FUNC + NO reloads the pattern (SETTINGS > PERSONALIZE > RELOAD CONFIRM). Off - the default - FUNC + NO is stock; on, YES reloads exactly as FUNC + NO does (the same call, the same arguments) and NO leaves the pattern alone. Two edits plus a 1,208 B chunk at 0x467e0000. Upstream dnfw hardware pass 2026-10-04 (reload-confirm2) was this mod's own MAIN OS build."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "lfolength",
+          "summary": "The LFO ONE/HALF fix: trig modes ONE and HALF run one cycle / half a cycle from the start phase and hold the value they reached (stock stops them at fixed points of the cycle regardless of the trig's start phase; both LFO evaluators are hooked - audio 0x40137726 and MIDI 0x401373dc). Eight edits plus a 260 B chunk at 0x467b0000. Supersedes lfohold (2026-10-08); fixes audio and MIDI tracks."
+        }
+      ],
+      "id": "V1.0",
+      "label": "V1.0",
+      "manifest_name": "v1.0.json",
+      "status": "rc · hardware confirmation pending"
+    },
+    {
+      "base_note": "Base: the R028 stage output -- six sampler Machines, SEM filter (R023-R027), Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix, plus R028's unchanged DSP section 7 (+12 dB sample-Machine gain patch). Research lineage: SEM kernel from grame-cncm/faustlibraries (STK-4.3-style) with SpotlightKid/faustfilters as reference; usbprobe/sysinfo method lineage irpina/digiemu + De-Pattern/dn2mk2-firmware; audit methods naturarum/dn2-cfw; SHARC-rules research complex-ping/digitone-2-modding-skill; tooling m-dwyer/digikit, js216/selache, mischa85/elektron-firmware-tool, GNU binutils; upstream lineage armio/dn2-dt2-firmware-research.",
+      "features": [
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "groupsep",
+          "summary": "Separator between the DN2 and DT2 machine groups in the machine list: the group stub in the R028 runtime-copy window rewritten (pure image edit, no chunk), so the browse list draws a separator line between the two blocks (two separators per list vs stock's one). V1.1 list order {0,2,1,3,5,6,7,8,9,10,4}; the group vector is pinned by the stub unit."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "uileds",
+          "summary": "Lights the [UP]/[DOWN] arrow LEDs (ch 14/15, ids 15/16) magenta (0x61) wherever the LED handler reaches its shared tail -- the PTN pattern view AND bank selection (ungated, owner decision 2026-12-19). The two stock per-frame dark-writes in FUN_400FA408 are flipped in place (pea 0x71/0x1 -> pea 0x61/0x2; id immediates and SET_LED layout untouched): immediate-only, zero added stack depth, handler path V1.0-identical plus the immediates. The original V1.1 design (a 76 B LED wrapper in the groupsep padding + a 0x4020097C slot retarget, image 6bffcad1...) was removed as the root cause of the owner-reported DS0059 stack exception (power-cycle + project load, plain PTN view); V1.1a supersedes it. Pure image edit, no chunk."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "sampfix",
+          "summary": "Turn-SAMP context-layer fix, two layers. Fix A (busy-clear, owner-approved 2026-12-19, shipped V1.1b): all three defer-job functions (0x40064F90/0x40065022/0x400650BE) set the owner busy byte (+0x268) via set_busy, run the job fully synchronously, call clear-slots and return -- busy is NEVER cleared; the drawer's SAMP branch then takes the inline-change path instead of opening the context layer. A 14 B busy-clear trampoline in the CAVE spare at 0x4028DAC0 plus three 6 B defer-tail jsr repoints (0x4006500C/0x400650A8/0x40065160) clear busy FIRST, matching the page-round-trip heal. Fix B (graft registration, 2026-12-27, shipped V1.1c): the same first-D-turn symptom on a freshly loaded sample machine has a second root cause -- the get-pair hand-out delivers the stock pair, so the page never reaches the opened state and the D-turn node walker keeps offering the boot stock view. The fix rebuilds the source-page-route block (604 B at runtime cave VA 0x47ABF174, file 0x399310, inside the verified zero spare) whose source_page_register replicates the open path's five field writes at the first hand-out of the cached graft pair (built ONLY for sample machines, types 5..10), plus seven 4 B repoints wiring the stock open/get/destroy paths and the route cache into it. V1.1d (2026-12-28): the graft wrapper's +8 page-slot refcount counterbook -- one instruction (addq.l #1,8(wrapper) = 52a90008) in source_page_register, exactly what the stock open path does at 0x4005E8BE when it installs page+0xC0=wrapper; V1.1c skipped it, so the first page switch after the heal released a +8 the cache still owns (measured underflow to 0xFFFFFFFF -> release-fn1 use-after-free -> the owner's two EXCEPTION DS0059 regressions: error loading a new project, error switching pages with a sample-based Machine loaded). Pure image edit, no chunk; the route block was assembled with the pinned gas (-mcpu=5475), linked -Ttext=0x47ABF174, dual-decoder verified (cfv4e + 68040), no 4EBA, no stale refs."
+        }
+      ],
+      "id": "V1.1",
+      "label": "V1.1 — V1.1d",
+      "manifest_name": "v1.1d.json",
+      "status": "hardware-confirmed 2026-12-28"
+    },
+    {
+      "base_note": "Base: the R028 stage output -- six sampler Machines, SEM filter (R023-R027), Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix, plus R028's unchanged DSP section 7 (+12 dB sample-Machine gain patch). Research lineage: SEM kernel from grame-cncm/faustlibraries (STK-4.3-style) with SpotlightKid/faustfilters as reference; usbprobe/sysinfo method lineage irpina/digiemu + De-Pattern/dn2mk2-firmware; audit methods naturarum/dn2-cfw; SHARC-rules research complex-ping/digitone-2-modding-skill; tooling m-dwyer/digikit, js216/selache, mischa85/elektron-firmware-tool, GNU binutils; upstream lineage armio/dn2-dt2-firmware-research.",
+      "features": [
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "sendloop",
+          "summary": "REMOVED in V1.2. Was: the DSP frame-send copy loop rewritten in place (4 instructions per frame word instead of 7; one 24-byte edit at 0x400CF912; no copier, no chunks), introduced in V1.0 as a performance patch. Presenting from V1.0 onward it was the cause of the recorder/track input meter lag+glitch regression (R028 was ok). Owner hardware A/B 2026-12-28: bisect image V1.1-nosendloop.syx (9f4ad46b..., V1.1d minus this one edit) -> 'record meter is working fine'. The spec stays in port/mods/specs/ (pin unchanged) so --target V1.0 remains reproducible; the release lineage (specs.SPECS_V12 / stage --v1.2) no longer applies it."
+        }
+      ],
+      "id": "V1.2",
+      "label": "V1.2",
+      "manifest_name": "v1.2.json",
+      "status": "hardware-confirmed 2026-12-28"
+    },
+    {
+      "base_note": "Base: the R028 stage output -- six sampler Machines, SEM filter (R023-R027), Recorder, 42-channel USB audio (untested since R027), sample-storage setup, slice persistence, sample persistence across sample-Machine switches, sample-browser popup fix, plus R028's unchanged DSP section 7 (+12 dB sample-Machine gain patch). Research lineage: SEM kernel from grame-cncm/faustlibraries (STK-4.3-style) with SpotlightKid/faustfilters as reference; usbprobe/sysinfo method lineage irpina/digiemu + De-Pattern/dn2mk2-firmware; audit methods naturarum/dn2-cfw; SHARC-rules research complex-ping/digitone-2-modding-skill; tooling m-dwyer/digikit, js216/selache, mischa85/elektron-firmware-tool, GNU binutils; upstream lineage armio/dn2-dt2-firmware-research.",
+      "features": [
+        {
+          "donors": [
+            "dn2-wishes"
+          ],
+          "name": "sysmeter",
+          "summary": "The dn2-wishes SYSTEM METER port (CPU+RAM scope, owner decision 2026-12-28): two bands under the title bar -- CPU (load percent over the last half second, 3 s peak tick; reads the R-chain baseline's own idle/ISR accounting counters -- the R028 parent already carries the dn2-wishes algorithm re-anchored to 1.11, verified 2026-12-29 against the a91fcb8d... projection) and RAM (the main buddy heap's used share, walked under the heap lock as digihealth walks it, fault-tolerant). The owner's hotkey: a 2 s VOICE hold opens the meter as an overlay, NO closes it, page keys close and go on to stock, PLAY/STOP pass, every other key and knob item is dropped while it is up; off after every power-on. Three hook sites (POLL chained through the baseline's redraw wrapper, SCREEN, UI_POP), 17 guards, a 3000 B blob at 0x467A0000 (the free 64 K slot), a 256 B zeroed state block with the MTR1 magic. C source: port/mods/src/sysmeter/meter.c, built by port/mods/src/sysmeter/build.py through the vendored dnfw.patch.cbuild (m68k-linux-gnu-gcc -mcpu=5475 -Os; blob objdump round-trip verified with BOTH decoders). The DSP row, the NOTE/CUT/FX bottom line, the title-bar load labels, mixer and quiet are deferred (owner: CPU+RAM only; the band machinery is extensible for a future DSP release)."
+        }
+      ],
+      "id": "V1.3",
+      "label": "V1.3",
+      "manifest_name": "v1.3.json",
+      "status": "current release · hardware-confirmed 2026-12-29"
+    }
+  ],
+  "donors": [
+    {
+      "licence": "AGPL-3.0-or-later",
+      "name": "dnfw",
+      "repo": "angellinares/dn2_firmware_explore",
+      "third_party": true,
+      "url": "https://github.com/angellinares/dn2_firmware_explore",
+      "what": "vendored port/tools/dnfw snapshot — the research base plus the dnfw mods directjump, midiarp, reloadconfirm, lfolength and sendloop (sendloop left the release lineage in V1.2; the per-release panels carry the per-release truth)"
+    },
+    {
+      "licence": "AGPL-3.0",
+      "name": "dn2-wishes",
+      "repo": "w0ts/dn2-wishes",
+      "third_party": true,
+      "url": "https://github.com/w0ts/dn2-wishes",
+      "what": "sysmeter — the SYSTEM METER port (V1.3): the R-chain baseline already carries the dn2-wishes CPU-accounting algorithm re-anchored to 1.11, and the meter reads those proven counters"
+    },
+    {
+      "licence": "AGPL",
+      "name": "dn2-dt2-firmware-research",
+      "repo": "armio/dn2-dt2-firmware-research",
+      "third_party": true,
+      "url": "https://github.com/armio/dn2-dt2-firmware-research",
+      "what": "upstream lineage — the browser build engine and base-recipe research derive from it (the R027 browser patcher it hosted)"
+    },
+    {
+      "licence": "MIT-style STK-4.3",
+      "name": "faustlibraries",
+      "repo": "grame-cncm/faustlibraries",
+      "third_party": true,
+      "url": "https://github.com/grame-cncm/faustlibraries",
+      "what": "SEM kernel — oberheim by Eric Tarr and cubic soft clipping by Julius O. Smith III, adapted as the SEM filter kernel"
+    },
+    {
+      "licence": "MIT-style STK-4.3 (ISC notice retained)",
+      "name": "faustfilters",
+      "repo": "SpotlightKid/faustfilters",
+      "third_party": true,
+      "url": "https://github.com/SpotlightKid/faustfilters",
+      "what": "SEM reference — generated Oberheim.cpp/.hpp by Christopher Arndt, used unchanged as a host comparison reference"
+    },
+    {
+      "licence": "GPL-2.0-or-later",
+      "name": "digikit",
+      "repo": "m-dwyer/digikit",
+      "third_party": true,
+      "url": "https://github.com/m-dwyer/digikit",
+      "what": "emulator/tooling — stub unit and emulator runtime checks; fetched at the pinned revision, not bundled"
+    },
+    {
+      "licence": "GPL-3.0-only; MIT libsel",
+      "name": "selache",
+      "repo": "js216/selache",
+      "third_party": true,
+      "url": "https://github.com/js216/selache",
+      "what": "container tool — ELE3 section container; fetched at the pinned revision, not bundled"
+    },
+    {
+      "licence": "MIT",
+      "name": "elektron-firmware-tool",
+      "repo": "mischa85/elektron-firmware-tool",
+      "third_party": true,
+      "url": "https://github.com/mischa85/elektron-firmware-tool",
+      "what": "ELE3 section alignment — copyright 2026 Marcel Bierling; the local alignment patch lives in port/tools/elektron-firmware-tool"
+    },
+    {
+      "licence": "GPL-2.0-or-later",
+      "name": "dn2-cfw",
+      "repo": "naturarum/dn2-cfw",
+      "third_party": true,
+      "url": "https://github.com/naturarum/dn2-cfw",
+      "what": "audit methods — the experimental source-store audit adapts its store-tracing method; recovery check categories credit its brick-check research"
+    },
+    {
+      "licence": "MIT",
+      "name": "digitone-2-modding-skill",
+      "repo": "complex-ping/digitone-2-modding-skill",
+      "third_party": true,
+      "url": "https://github.com/complex-ping/digitone-2-modding-skill",
+      "what": "SHARC-rules research — copyright 2026 Julian Kominiak; informed the experimental instruction checker"
+    },
+    {
+      "licence": "GPL-2.0-or-later",
+      "name": "digiemu",
+      "repo": "irpina/digiemu",
+      "third_party": true,
+      "url": "https://github.com/irpina/digiemu",
+      "what": "usbprobe/sysinfo method lineage — irpina/digihealth sysinfo.s → dn2mk2 usbprobe → ported (the sysmeter heap-walk method)"
+    },
+    {
+      "licence": "AGPL-3.0-or-later",
+      "name": "dn2mk2-firmware",
+      "repo": "De-Pattern/dn2mk2-firmware",
+      "third_party": true,
+      "url": "https://github.com/De-Pattern/dn2mk2-firmware",
+      "what": "dn2mk2 usbprobe — the USB-probe method lineage feeding the sysmeter port; its usbprobe assembly derives from irpina/digihealth sysinfo.s (GPL-2.0-or-later), used under GPL-3.0 within the AGPL-3.0-or-later project"
+    },
+    {
+      "licence": "GPL-3.0-or-later",
+      "name": "binutils",
+      "repo": "GNU binutils",
+      "third_party": true,
+      "url": "https://www.gnu.org/software/binutils/",
+      "what": "toolchain — m68k assembler/linker/objcopy for the helper blobs (repo-field exception: GNU upstream, not a GitHub owner/name; fetched from GNU, verified by archive hash, not bundled)"
+    },
+    {
+      "licence": "AGPL-3.0-or-later",
+      "name": "frankendn2-original",
+      "repo": "NiKoV35/FrankenDN2",
+      "third_party": false,
+      "url": "https://github.com/NiKoV35/FrankenDN2",
+      "what": "our own work, not vendored — groupsep, uileds, sampfix (the V1.1 UI mods; specs pinned under port/mods/specs_v11 with origin frankendn2-original)"
+    }
+  ]
+}
