@@ -8,9 +8,9 @@ claim on the eventual site traces to a committed file (review focus #4:
 the sources section must tell the same story as ``THIRD_PARTY.md`` and
 the spec's verified donor list, pinned by ``tests/test_site_data.py``).
 No firmware, no network, no toolchain; deterministic output (sorted keys
-inside entries, fixed top-level order). The dropdown carries V1.3 only
+inside entries, fixed top-level order). The dropdown carries V1.4 only
 for now (owner decision 2026-12-30 -- ``SELECTABLE``); its panel is the
-curated ``PANELS`` entry mirroring the README's "What's in V1.3" table.
+curated ``PANELS`` entry mirroring the README's "What's in V1.4" table.
 R027 is not a builds entry.
 """
 import argparse
@@ -23,12 +23,14 @@ ROOT = Path(__file__).resolve().parents[1]
 # BUILDS, minus the releases/ prefix). R027 stays out: no R0xx in the
 # site dropdown.
 BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
-          ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'))
-# Selectable builds (owner decision 2026-12-30, "for the moment"): V1.3 is
-# the only release in the site dropdown. The other V1.x manifests stay
-# committed and their recipes stay staged (build_site.py); re-enabling one
-# is adding its id here and giving it a PANELS entry.
-SELECTABLE = ('V1.3',)
+          ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'),
+          ('V1.4', 'v1.4.json'))
+# Selectable builds (owner decision 2026-12-30, "replace the V1.3 with
+# V1.4 on the website"): V1.4 is the only release in the site dropdown.
+# The other V1.x manifests stay committed and their recipes stay staged
+# (build_site.py); re-enabling one is adding its id here and giving it a
+# PANELS entry.
+SELECTABLE = ('V1.4',)
 # Labels are the build ids (owner: plain 'V1.1', no manifest-name
 # suffix); the map is kept for future exceptions.
 LABELS = {}
@@ -37,24 +39,26 @@ LABELS = {}
 # changes prose: "Hardware confirmation is pending (Task 13 protocol)");
 # V1.1/V1.2 -- owner hardware confirmations 2026-12-28 (validation.
 # hardware_confirmed: "owner confirmation 2026-12-28", "HARDWARE-
-# CONFIRMED 2026-12-28"); V1.3 -- the current release, hardware-confirmed
-# 2026-12-29 (validation.hardware_confirmed + the brief's exact wording).
+# CONFIRMED 2026-12-28"); V1.3 -- hardware-confirmed 2026-12-29,
+# superseded by V1.4; V1.4 -- the current release, hardware-confirmed
+# 2026-12-30 (validation.hardware_confirmed + the owner's exact wording).
 STATUS = {
     'V1.0': 'rc · hardware confirmation pending',
     'V1.1': 'hardware-confirmed 2026-12-28',
     'V1.2': 'hardware-confirmed 2026-12-28',
-    'V1.3': 'current release · hardware-confirmed 2026-12-29',
+    'V1.3': 'hardware-confirmed 2026-12-29 · superseded by V1.4',
+    'V1.4': 'current release · hardware-confirmed 2026-12-30',
 }
 # Feature-panel source tags. A mod row's tag is a web/donors.json name
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
 # label (rendered as a plain chip -- a stage, not a donor).
 SOURCE_TAGS = ('R028 base', 'R023–R027 research', 'R028 DSP')
 # The curated per-release panels: (name, summary, tag) rows -- the eight
-# base capabilities first, then the eight mods the release carries. The
-# V1.3 panel mirrors the README's "What's in V1.3" table verbatim minus
+# base capabilities first, then the nine mods the release carries. The
+# V1.4 panel mirrors the README's "What's in V1.4" table verbatim minus
 # its links (owner request 2026-12-30); tests/test_site_data.py pins the
 # row order and the tag resolution.
-PANELS = {'V1.3': (
+PANELS = {'V1.4': (
     ('Six sample Machines',
      'The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, '
      'REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, '
@@ -133,6 +137,13 @@ PANELS = {'V1.3': (
      'Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens '
      'the context layer (all RAM samples and banks) on sample-based '
      'Machines — before the fix it only scrolled the sample list.',
+     'frankendn2-original'),
+    ('plockfix',
+     'Parameter-lock display fix: the locked-value display persists while '
+     'a trig pad is held — before the fix the screen escaped back to the '
+     'default display on every parameter move while locking a trig (all '
+     'pages, all machines; introduced in the V1.1 line, fixed by reverting '
+     'sampfix\'s Fix A busy-clear).',
      'frankendn2-original'),
 )}
 

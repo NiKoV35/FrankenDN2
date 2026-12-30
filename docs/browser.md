@@ -7,16 +7,17 @@ library is required.
 
 1. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/) — the
    repository's GitHub Pages site.
-2. Choose a release (V1.3, the current release, is selected by default),
+2. Choose a release (V1.4, the current release, is selected by default),
    select both OS files and click **Build firmware**.
 3. When verification finishes, download the `.syx` file.
 
-The dropdown offers **V1.3 only** — the current release — as the single
-selectable build for now (owner decision 2026-12-30); the other V1.x
-manifests stay committed and their recipes stay staged, just not
-selectable. V1.3's feature panel lists every feature and mod the release
-carries — the eight base capabilities and the eight mods, with their
-sources and donors — mirroring the README's "What's in V1.3" table; the
+The dropdown offers **V1.4 only** — the current release — as the single
+selectable build for now (owner decision 2026-12-30, replacing V1.3 on the
+owner's hardware confirmation); the other V1.x manifests stay committed and
+their recipes stay staged, just not selectable. V1.4's feature panel lists
+every feature and mod the release carries — the eight base capabilities and
+the nine mods, with their sources and donors — mirroring the README's
+"What's in V1.4" table; the
 panel and the Sources & licences section render from the committed site
 data (`tools/build_site_data.py` generates it from the donor map, the
 release manifests and the curated panel constants).
@@ -84,19 +85,19 @@ can.
 
 1. The page renders dark and responsive; nav and sections follow design v2;
    the spinner CSS animates.
-2. The dropdown offers V1.3 only, with the right label; the features panel
-   lists all sixteen features and mods (the README's "What's in V1.3"
+2. The dropdown offers V1.4 only, with the right label; the features panel
+   lists all seventeen features and mods (the README's "What's in V1.4"
    table); source/donor tags render (donor chips link out).
 3. **Wrong-file precheck**: pick a non-OS file or a stale OS → an immediate
    fail-fast message naming the file; no worker starts (pinned:
    `tools/test_ui_core.mjs` precheck cases).
-4. **Build V1.3** with `~/IA/Digitone_II_OS1.11.syx` +
+4. **Build V1.4** with `~/IA/Digitone_II_OS1.11.syx` +
    `~/IA/Digitakt_II_OS1.16.syx` → the progress card advances → download
-   `FrankenDN2_V1.3.syx`; its sha256 starts `6ee31b81…` (full value:
-   `releases/v1.3.json` → `outputs.sysex_sha256`). V1.0 (`66746b13…`),
-   V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`) and R027 (`d7894e04…`) are out
-   of the dropdown for now — exercise them through their staged recipes
-   only if the engine path is exercised.
+   `FrankenDN2_V1.4.syx`; its sha256 starts `27930701…` (full value:
+   `releases/v1.4.json` → `outputs.sysex_sha256`). V1.0 (`66746b13…`),
+   V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`), V1.3 (`6ee31b81…`) and R027
+   (`d7894e04…`) are out of the dropdown for now — exercise them through
+   their staged recipes only if the engine path is exercised.
 5. Cancel mid-build → the spinner stops, the worker's message shows and the
    CTA re-enables — a stuck spinner reads as "still building" (pinned:
    `tools/test_ui_core.mjs` status-state cases).

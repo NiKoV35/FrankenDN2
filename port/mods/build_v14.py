@@ -23,8 +23,9 @@ and never touches the R0xx stage scripts or ``port/public-bank/build.py``
 (the only ``build.py`` change is the two-spot ``--target V1.4`` delegation
 that loads this module).
 
-V1.4 is NOT yet the default --target: the switch is its own commit after the
-owner's hardware confirmation of the p-lock fix (the cdc99e1 pattern).
+V1.4 IS the default --target: hardware-confirmed 2026-12-30 (owner flashed
+V1.4.syx and reported "everything is working"); the default switch landed as
+its own commit (the cdc99e1 pattern).
 
 Invoked from ``build.py --target V1.4``; ``build(args)`` returns the path
 of the copied syx. Stdlib only.

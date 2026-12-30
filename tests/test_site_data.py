@@ -6,9 +6,9 @@ OR in the committed design spec's verified donor list -- the spec is the
 committed pin for the lineage/method/toolchain donors the plan assigns no
 ``THIRD_PARTY.md`` entry to (armio, digiemu, dn2mk2-firmware, binutils).
 Everything the generator
-emits is pinned here: the exact build-id order (V1.3 only is selectable for
+emits is pinned here: the exact build-id order (V1.4 only is selectable for
 now -- owner decision 2026-12-30), the identity strings, the per-release
-status/label mapping, the V1.3 panel rows and their source-tag resolution
+status/label mapping, the V1.4 panel rows and their source-tag resolution
 (donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage labels), and
 deterministic regeneration (``build_site_data(root)`` == the committed
 ``web/site-data.json`` parsed). Always runs -- committed files only, no
@@ -30,18 +30,19 @@ THIRD_PARTY = (ROOT / 'THIRD_PARTY.md').read_text()
 DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
                '2026-12-29-frankendn2-website-design.md').read_text()
 
-# The only selectable release for now (owner decision 2026-12-30); the
-# generator's SELECTABLE tuple is the switch.
-BUILDS = ('V1.3',)
-LABELS = {'V1.3': 'V1.3'}
-# The V1.3 panel rows: eight base capabilities then the eight mods
-# (mirrors the README's "What's in V1.3" table).
-V13_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
+# The only selectable release for now (owner decision 2026-12-30, "replace
+# the V1.3 with V1.4 on the website"); the generator's SELECTABLE tuple is
+# the switch.
+BUILDS = ('V1.4',)
+LABELS = {'V1.4': 'V1.4'}
+# The V1.4 panel rows: eight base capabilities then the nine mods
+# (mirrors the README's "What's in V1.4" table).
+V14_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
                   '42-channel USB audio', 'Sample storage setup',
                   'Slice and sample persistence', 'Sample-browser popup fix',
                   '+12 dB sample gain')
-V13_MOD_NAMES = ('sysmeter', 'directjump', 'midiarp', 'reloadconfirm',
-                 'lfolength', 'groupsep', 'uileds', 'sampfix')
+V14_MOD_NAMES = ('sysmeter', 'directjump', 'midiarp', 'reloadconfirm',
+                 'lfolength', 'groupsep', 'uileds', 'sampfix', 'plockfix')
 TOP_LEVEL_KEYS = ('schema', 'repo_url', 'claude_line', 'elektron_note',
                   'builds', 'donors')
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
@@ -62,7 +63,7 @@ def _site_data():
 
 class SiteDataTests(unittest.TestCase):
     def test_build_ids_exact_order(self):
-        # No R0xx in the site dropdown; V1.3 is the only selectable
+        # No R0xx in the site dropdown; V1.4 is the only selectable
         # release for now (owner decision 2026-12-30).
         self.assertEqual([b['id'] for b in _site_data()['builds']], list(BUILDS))
 
@@ -79,29 +80,29 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(data['elektron_note'], ELEKTRON_NOTE)
         self.assertEqual(list(data.keys()), list(TOP_LEVEL_KEYS))
 
-    def test_v13_status_line(self):
-        # The brief's exact status string for the current release.
-        v13 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.3')
-        self.assertEqual(v13['status'],
-                         'current release · hardware-confirmed 2026-12-29')
+    def test_v14_status_line(self):
+        # The exact status string for the current release.
+        v14 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.4')
+        self.assertEqual(v14['status'],
+                         'current release · hardware-confirmed 2026-12-30')
 
-    def test_v13_panel_rows_and_tags(self):
-        # The V1.3 panel mirrors the README's "What's in V1.3" table: the
-        # eight base capabilities then the eight mods, in order. Base rows
+    def test_v14_panel_rows_and_tags(self):
+        # The V1.4 panel mirrors the README's "What's in V1.4" table: the
+        # eight base capabilities then the nine mods, in order. Base rows
         # carry a SOURCE_TAGS stage label (a plain chip); mod rows carry a
         # donors.json name (a linked chip). Review focus #4: no dangling
         # source claims on the page.
         donor_names = {d['name'] for d in _donors_json()}
-        v13 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.3')
-        self.assertEqual([f['name'] for f in v13['features']],
-                         list(V13_BASE_NAMES) + list(V13_MOD_NAMES))
-        for feature in v13['features']:
+        v14 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.4')
+        self.assertEqual([f['name'] for f in v14['features']],
+                         list(V14_BASE_NAMES) + list(V14_MOD_NAMES))
+        for feature in v14['features']:
             self.assertEqual(set(feature), {'name', 'summary', 'donors'})
             self.assertTrue(feature['summary'], feature['name'])
             self.assertEqual(len(feature['donors']), 1, feature['name'])
             tag = feature['donors'][0]
             pool = (SITE_DATA.SOURCE_TAGS
-                    if feature['name'] in V13_BASE_NAMES else donor_names)
+                    if feature['name'] in V14_BASE_NAMES else donor_names)
             self.assertIn(tag, pool,
                           f"{feature['name']}: source tag {tag!r} "
                           'does not resolve')

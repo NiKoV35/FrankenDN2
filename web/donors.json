@@ -109,7 +109,7 @@
       "repo": "NiKoV35/FrankenDN2",
       "url": "https://github.com/NiKoV35/FrankenDN2",
       "licence": "AGPL-3.0-or-later",
-      "what": "our own work, not vendored — groupsep, uileds, sampfix (the V1.1 UI mods; specs pinned under port/mods/specs_v11 with origin frankendn2-original)",
+      "what": "our own work, not vendored — groupsep, uileds, sampfix (the V1.1 UI mods; specs pinned under port/mods/specs_v11 with origin frankendn2-original) and plockfix (the V1.4 p-lock screen-escape fix; specs pinned under port/mods/specs_v14 with origin frankendn2-original)",
       "third_party": false
     }
   ]

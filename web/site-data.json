@@ -117,12 +117,19 @@
           ],
           "name": "sampfix",
           "summary": "Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "plockfix",
+          "summary": "Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear)."
         }
       ],
-      "id": "V1.3",
-      "label": "V1.3",
-      "manifest_name": "v1.3.json",
-      "status": "current release · hardware-confirmed 2026-12-29"
+      "id": "V1.4",
+      "label": "V1.4",
+      "manifest_name": "v1.4.json",
+      "status": "current release · hardware-confirmed 2026-12-30"
     }
   ],
   "donors": [
@@ -236,7 +243,7 @@
       "repo": "NiKoV35/FrankenDN2",
       "third_party": false,
       "url": "https://github.com/NiKoV35/FrankenDN2",
-      "what": "our own work, not vendored — groupsep, uileds, sampfix (the V1.1 UI mods; specs pinned under port/mods/specs_v11 with origin frankendn2-original)"
+      "what": "our own work, not vendored — groupsep, uileds, sampfix (the V1.1 UI mods; specs pinned under port/mods/specs_v11 with origin frankendn2-original) and plockfix (the V1.4 p-lock screen-escape fix; specs pinned under port/mods/specs_v14 with origin frankendn2-original)"
     }
   ]
 }

@@ -1,0 +1,89 @@
+{
+  "copier_va": "0x403aa3c0",
+  "extents": [
+    {
+      "id": "directjump",
+      "va": "0x403aa440",
+      "bytes": 1196,
+      "sha256": "c4ffbc6ee596903e3262365e5f90beca2e594b66f779ad8810493d2bdd0c7e2f"
+    },
+    {
+      "id": "sysmeter",
+      "va": "0x403aa8ec",
+      "bytes": 3000,
+      "sha256": "7b027ef6684b953d4e1b9b088190b999d6125d1c48b44bd61b6e9891b0f57746"
+    },
+    {
+      "id": "lfolength",
+      "va": "0x403ab4a4",
+      "bytes": 260,
+      "sha256": "b6bb0ae92fd29d1b050833df11fe002a5acb6ab0cb013cc1238dd052b31deac5"
+    },
+    {
+      "id": "midiarp",
+      "va": "0x403ab5a8",
+      "bytes": 592,
+      "sha256": "d068c8080ea2409fd515e8831d6196d2c56ca9076c7edae22294da24a51e8346"
+    },
+    {
+      "id": "reloadconfirm",
+      "va": "0x403ab7f8",
+      "bytes": 1208,
+      "sha256": "89c0cc6f4c72902120ec23a7cc416dabdcd04e28d46ecf3fd81ceb6a60ed43f2"
+    }
+  ],
+  "helpers": [
+    {
+      "name": "browser_open_reset",
+      "address": "0x47acfd48",
+      "offset": 3841764,
+      "bytes": 32,
+      "sha256": "17bb3fcb00bb3fe9e75af52fb8a391acd4d4b554a9cc30dcb13f87db28eb8f01"
+    },
+    {
+      "name": "sampler_machine_persist",
+      "address": "0x47acfd68",
+      "offset": 3841796,
+      "bytes": 140,
+      "sha256": "8af89838a82872f98a5ecab700e1a7203aaaca8e4ff67dd664344855e775bd3e"
+    }
+  ],
+  "toolchain": {
+    "as": {
+      "path": ".toolchain/binutils-build/gas/as-new",
+      "sha256": "72237db345c98e060fb2845bf619507524631e4ff9abfe6ccf353bf03e5956a3"
+    },
+    "ld": {
+      "path": ".toolchain/binutils-build/ld/ld-new",
+      "sha256": "23b4d9b3ca2f1c100fa34447dab6cec6f90a2f1174795f7ee6101cb3288795a4"
+    },
+    "objcopy": {
+      "path": ".toolchain/binutils-build/binutils/objcopy",
+      "sha256": "444d76515c072705efa90b423e077cc1910c88a5e94072abc9154ddae4f9b0d2"
+    }
+  },
+  "assembler_args": {
+    "gas": [
+      "-mcpu=5475",
+      "<in.S>",
+      "-o",
+      "<out.o>"
+    ],
+    "ld": [
+      "-Ttext=<address>",
+      "-e",
+      "0",
+      "<in.o>",
+      "-o",
+      "<out.elf>"
+    ],
+    "objcopy": [
+      "-O",
+      "binary",
+      "-j",
+      ".text",
+      "<in.elf>",
+      "<out.bin>"
+    ]
+  }
+}

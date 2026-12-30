@@ -66,7 +66,7 @@ await assert.rejects(applyRecipe(fromAdapter, computedInput), /Computed input mu
 console.log('Browser recipe input, bounds, provenance-bound operation and generator checks passed');
 
 // supportedBuild replaces the old hardcoded release allowlist: R0xx + V1.x formats only.
-for (const build of ['R027', 'R012', 'V1.0', 'V1.1', 'V1.2', 'V1.3']) {
+for (const build of ['R027', 'R012', 'V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4']) {
   assert.equal(supportedBuild(build), true, `supportedBuild(${build})`);
 }
 for (const build of ['V1.1d', 'R999', 'V2', '', '../V1.3']) {
@@ -104,7 +104,7 @@ function assertCommittedStructure(recipe, expectedRelease) {
   }
 }
 assertCommittedStructure(await loadCommitted('../web/recipes/R027/recipe.json'), 'R027');
-for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3']) {
+for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4']) {
   const recipe = await loadCommitted(`../web/recipes/${build}/recipe.json`);
   const release = await loadCommitted(`../web/recipes/${build}/release.json`);
   assert.equal(release.build, recipe.release);

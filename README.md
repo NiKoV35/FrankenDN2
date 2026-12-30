@@ -7,23 +7,20 @@ alongside the DN2's stock synth Machines, custom and selected community mods —
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
 
-**V1.3 is the current release and the default build target** — `python3
+**V1.4 is the current release and the default build target** — `python3
 build.py` (with your official OS files) builds it and gates it against
-`releases/v1.3.json`. Hardware-confirmed 2026-12-29 (owner: "Flash is
-confirmed on hardware and working fine"). Its owner-executed verification
-protocol is the [V1.3 hardware protocol](docs/releases/v1.3-hardware-protocol.md).
+`releases/v1.4.json`. Hardware-confirmed 2026-12-30 (owner: "everything is
+working"). Its owner-executed verification protocol is the [V1.4 hardware
+protocol](docs/releases/v1.4-hardware-protocol.md).
 
-**V1.4 (rc) is awaiting hardware confirmation** — V1.3 plus `plockfix`, the
-fix for the parameter-lock screen escape (the screen leaving p-lock mode
-while a trig pad is held, on all pages and machines, introduced in the V1.1
-line). Its owner-executed verification protocol is the
-[V1.4 hardware protocol](docs/releases/v1.4-hardware-protocol.md); on
-confirmation the default `--target` switches to V1.4 (its own commit).
+**V1.3 is the hardware-confirmed predecessor and the preferred recovery
+medium** — V1.2 plus `sysmeter`, hardware-confirmed 2026-12-29. V1.4 differs
+from it by exactly one mod (`plockfix`, below) plus the version stamp.
 
-## What's in V1.3
+## What's in V1.4
 
-V1.3 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
-R027/R028 stage output — plus eight mods:
+V1.4 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
+R027/R028 stage output — plus nine mods:
 
 | Feature / mod | What it does | Source |
 | --- | --- | --- |
@@ -43,6 +40,7 @@ R027/R028 stage output — plus eight mods:
 | **groupsep** | A separator line between the DN2 and DT2 machine groups in the machine list. | FrankenDN2 original |
 | **uileds** | The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and in bank selection. | FrankenDN2 original |
 | **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
+| **plockfix** | Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear). | FrankenDN2 original |
 
 ## Releases
 
@@ -54,8 +52,8 @@ byte-for-byte against its committed manifest.
 | **V1.0** | [v1.0.json](releases/v1.0.json) | rc · hardware confirmation pending |
 | **V1.1** (V1.1d) | [v1.1d.json](releases/v1.1d.json) | hardware-confirmed 2026-12-28 |
 | **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
-| **V1.3** | [v1.3.json](releases/v1.3.json) | **current release** · default `--target` · hardware-confirmed 2026-12-29 · preferred recovery medium for V1.4 |
-| **V1.4** | [v1.4.json](releases/v1.4.json) | rc · hardware confirmation pending · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
+| **V1.3** | [v1.3.json](releases/v1.3.json) | hardware-confirmed 2026-12-29 · superseded by V1.4 · preferred recovery medium |
+| **V1.4** | [v1.4.json](releases/v1.4.json) | **current release** · default `--target` · hardware-confirmed 2026-12-30 · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
@@ -85,7 +83,7 @@ playable samples through Transfer after installation.
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
 [USB audio](#usb-audio-routing) · [Build](#build) ·
-[Release manifest](releases/v1.3.json)
+[Release manifest](releases/v1.4.json)
 
 ## First installation, step by step
 
@@ -99,9 +97,9 @@ playable samples through Transfer after installation.
 
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
 2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
-   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.3 is selected
+   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.4 is selected
    by default), choose **Build firmware**, then download the verified
-   **V1.3** `.syx`.
+   **V1.4** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
    Let installation finish, then boot the DN2 into normal playing mode.
 4. If sample uploads already work, skip formatting. If sample storage needs
@@ -269,7 +267,7 @@ committed release manifests.
 
 **The V1.x releases build in the browser on the [FrankenDN2
 site](https://nikov35.github.io/FrankenDN2/)**; The command-line builder below reproduces the V1.x
-releases — the default `--target` is **V1.3**. Historical R023–R028
+releases — the default `--target` is **V1.4**. Historical R023–R028
 sources (SEM kernel, SHARC adapters, ColdFire revisions, the R028
 popup/persistence and gain patches) are wired into `build.py` — see
 [port/sem-filter](port/sem-filter/README.md) and
@@ -307,10 +305,10 @@ change the input files.
 ```sh
 python port/tools/bootstrap.py --prefix .toolchain --jobs 4
 python build.py \
-  --target V1.3 \
+  --target V1.4 \
   --dn2 ../Digitone_II_OS1.11.syx \
   --dt2 ../Digitakt_II_OS1.16.syx \
-  --out ../builds/FrankenDN2-V1.3.syx
+  --out ../builds/FrankenDN2-V1.4.syx
 ```
 
 The output must be **outside this repository**. 
