@@ -13,10 +13,6 @@ build.py` (with your official OS files) builds it and gates it against
 working"). Its owner-executed verification protocol is the [V1.4 hardware
 protocol](docs/releases/v1.4-hardware-protocol.md).
 
-**V1.3 is the hardware-confirmed predecessor and the preferred recovery
-medium** — V1.2 plus `sysmeter`, hardware-confirmed 2026-12-29. V1.4 differs
-from it by exactly one mod (`plockfix`, below) plus the version stamp.
-
 ## What's in V1.4
 
 V1.4 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
