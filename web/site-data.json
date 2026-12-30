@@ -129,12 +129,12 @@
       "what": "sysmeter — the SYSTEM METER port (V1.3): the R-chain baseline already carries the dn2-wishes CPU-accounting algorithm re-anchored to 1.11, and the meter reads those proven counters"
     },
     {
-      "licence": "AGPL",
+      "licence": "AGPL-3.0",
       "name": "dn2-dt2-firmware-research",
       "repo": "armio/dn2-dt2-firmware-research",
       "third_party": true,
       "url": "https://github.com/armio/dn2-dt2-firmware-research",
-      "what": "upstream lineage — the browser build engine and base-recipe research derive from it (the R027 browser patcher it hosted)"
+      "what": "upstream lineage — the browser build engine and base-recipe research derive from it (the R027 browser patcher it hosted); licence verified 2026-12-30 via the GitHub API — AGPL v3, no later-version grant"
     },
     {
       "licence": "MIT-style STK-4.3",

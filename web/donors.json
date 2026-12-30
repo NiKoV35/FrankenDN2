@@ -20,8 +20,8 @@
       "name": "dn2-dt2-firmware-research",
       "repo": "armio/dn2-dt2-firmware-research",
       "url": "https://github.com/armio/dn2-dt2-firmware-research",
-      "licence": "AGPL",
-      "what": "upstream lineage — the browser build engine and base-recipe research derive from it (the R027 browser patcher it hosted)",
+      "licence": "AGPL-3.0",
+      "what": "upstream lineage — the browser build engine and base-recipe research derive from it (the R027 browser patcher it hosted); licence verified 2026-12-30 via the GitHub API — AGPL v3, no later-version grant",
       "third_party": true
     },
     {
