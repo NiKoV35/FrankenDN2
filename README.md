@@ -1,4 +1,4 @@
-# DN2 DT2 firmware research
+# FrankenDN2
 
 > [!WARNING]
 > **First-time sample storage may need setup.** If Transfer shows zero capacity
@@ -8,11 +8,16 @@
 > Existing users with working sample storage do not need to format it. Do not
 > substitute stock FORMAT +DRIVE or a reset command.
 
-**Six Digitakt II sample Machines, recording and resampling, and 42-channel USB
-audio for Digitone II—alongside its stock synth Machines.**
+**FrankenDN2 ports the Digitakt II's sampler workflow to the Elektron Digitone
+II: six sample Machines, recording and resampling, and 42-channel USB audio,
+alongside the DN2's stock synth Machines — rebuilt from your own official OS
+files.**
 
 Play stereo samples chromatically, stretch and slice loops, record the main mix,
 and send individual tracks and effect returns to your DAW.
+
+FrankenDN2 is our own port and build chain; the upstream research and tooling
+it derives from is credited under [Credits and licence](#credits-and-licence).
 
 **V1.3 is the current release and the default build target** — `python3
 build.py` (with your official OS files) builds it and gates it against
@@ -47,6 +52,18 @@ midiarp, reloadconfirm, lfolength) and the groupsep / uileds / sampfix UI
 mods. V1.2 inherits all of that except sendloop. R012 remains the stable
 target.
 
+## Releases
+
+The V1.x line is the current release series; every build is gated
+byte-for-byte against its committed manifest.
+
+| Release | Manifest | Status |
+| --- | --- | --- |
+| **V1.0** | [v1.0.json](releases/v1.0.json) | rc · hardware confirmation pending |
+| **V1.1** (V1.1d) | [v1.1d.json](releases/v1.1d.json) | hardware-confirmed 2026-12-28 |
+| **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
+| **V1.3** | [v1.3.json](releases/v1.3.json) | **current release** · default `--target` · hardware-confirmed 2026-12-29 |
+
 > [!IMPORTANT]
 > **USB audio is untested on the candidates.** It was reported broken on the unpublished
 > R023/R024 SEM builds, which overloaded the DSP. R025 changed the DSP to avoid
@@ -76,19 +93,21 @@ This repository distributes **source, build recipes and research only**. Firmwar
 images and sample audio are not included. Builds happen locally; add your own
 playable samples through Transfer after installation.
 
-[**Build in your browser**](https://armio.github.io/dn2-dt2-firmware-research/)
-— select both OS files, build locally, download. [Browser guide](docs/browser.md).
+[**Build in your browser**](https://nikov35.github.io/FrankenDN2/)
+— choose a V1.x release, select both OS files, build locally, download.
+[Browser guide](docs/browser.md).
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
 [USB audio](#usb-audio-routing) · [Build](#build) ·
-[Release manifest](releases/r028.json)
+[Release manifest](releases/v1.3.json)
 
 ## First installation, step by step
 
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
-2. Open the [browser patcher](https://armio.github.io/dn2-dt2-firmware-research/),
-   select your official **DN2 OS 1.11** and **DT2 OS 1.16** files, choose
-   **Build firmware**, then download the verified **R027** `.syx`.
+2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
+   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.3 is selected
+   by default), choose **Build firmware**, then download the verified
+   **V1.3** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
    Let installation finish, then boot the DN2 into normal playing mode. If the
    DN2 stays on **SUCCESS! REBOOTING**, switch it off and on.
@@ -259,6 +278,9 @@ See the [USB guide](docs/usb-research.md) for R011's changes and validation scop
 
 ## Status and limitations
 
+The [V1.x releases](#releases) are the current line; the R0xx targets below
+are the earlier native-build line they derive from.
+
 “Stable” records successful owner testing. It is
 not a claim of complete DT2 feature parity or exhaustive hardware validation.
 
@@ -320,8 +342,9 @@ recovery image privately.
 
 ## Private inputs
 
-R028, R027 and R022 require these two exact local inputs. The builders verify their
-sizes and SHA-256 hashes against the release manifest ([R028](releases/r028.json),
+The V1.x releases and R028, R027 and R022 build from these two exact local
+inputs. The builders verify their sizes and SHA-256 hashes against the
+committed release manifests (V1.0–V1.3, [R028](releases/r028.json),
 [R027](releases/r027.json), [R022](releases/r022.json)).
 
 | Input | Purpose |
@@ -333,7 +356,7 @@ Obtain official firmware from Elektron and retain your own copies locally.
 The DT2 input is its **OS firmware**, not its factory sample library. These are
 build inputs for one DN2 update; a second instrument is not involved in building.
 
-**R028, R027 and R022 need no private sample bank.** They generate silent compatibility data for
+**The V1.x releases, R028, R027 and R022 need no private sample bank.** They generate silent compatibility data for
 an unused legacy bank region. Load playable samples through Transfer after
 installation; see [sample loading](docs/samples.md).
 
@@ -344,10 +367,12 @@ stable two-file build when sample storage is already initialized.
 
 ## Build
 
-**R027 builds in the [browser patcher](https://armio.github.io/dn2-dt2-firmware-research/).**
-The command-line builder below reproduces targets up to R028. R023–R028 sources
-(SEM kernel, SHARC adapters, ColdFire revisions, the R028 popup/persistence and
-gain patches) are wired into `build.py` — see
+**The V1.x releases build in the browser on the [FrankenDN2
+site](https://nikov35.github.io/FrankenDN2/)**; R027 remains browser-buildable
+as a legacy target. The command-line builder below reproduces the V1.x
+releases and the R0xx targets — the default `--target` is **V1.3**. R023–R028
+sources (SEM kernel, SHARC adapters, ColdFire revisions, the R028
+popup/persistence and gain patches) are wired into `build.py` — see
 [port/sem-filter](port/sem-filter/README.md) and
 [port/sampler-fixes](port/sampler-fixes/README.md).
 
@@ -359,8 +384,8 @@ not open MIDI ports or flash a device.
 ### 1. Get the source and Python dependencies
 
 ```sh
-git clone https://github.com/armio/dn2-dt2-firmware-research.git
-cd dn2-dt2-firmware-research
+git clone https://github.com/NiKoV35/FrankenDN2.git
+cd FrankenDN2
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -407,7 +432,18 @@ The builder verifies MAIN, DSP and complete SysEx identities. The
 source-reproduction results and hardware
 validation limits.
 
-Use `--target R027` for the SEM candidate that also builds in the browser,
+The verification discipline is the same everywhere: every release's manifest
+pins its output identities (sha256 + byte counts), the CLI builder fails on
+any mismatch instead of writing a file, and the browser builder checks both
+the OS inputs and the finished build byte-for-byte against the committed
+manifest before offering the download. The browser recipes are generated
+locally by `tools/build_recipes.py`, sha-gated against the manifests and
+committed; CI only stages them and refuses to stage a recipe that drifts from
+its manifest. [The browser guide](docs/browser.md) covers the site's trust
+model.
+
+Use `--target R027` for the legacy SEM candidate — its recipe still builds
+through the browser engine, though it is not in the site's dropdown —
 `--target R012` for the stable two-file build, or `--target R020`,
 `--target R014` and `--target R013` to reproduce earlier candidates.
 Use `--target R011`, `--target R008`, `--target R003` or `--target T1E2` only for
@@ -446,6 +482,12 @@ routines, fonts and graphics are extracted from private inputs locally.
 
 ## Credits and licence
 
+FrankenDN2's browser build engine and base-recipe research derive from
+[armio/dn2-dt2-firmware-research](https://github.com/armio/dn2-dt2-firmware-research)
+(AGPL-3.0) — the credited upstream lineage whose
+[R027 browser patcher](https://armio.github.io/dn2-dt2-firmware-research/)
+FrankenDN2's builder grew from.
+
 This project builds on the DN2 research and `dnfw` tooling from
 [angellinares/dn2_firmware_explore](https://github.com/angellinares/dn2_firmware_explore),
 with firmware container tooling from
@@ -456,3 +498,5 @@ The [source attribution](THIRD_PARTY.md) lists component credits, licences and
 additional research dependencies. Source licence: **AGPL-3.0-or-later**, with
 component notices retained. This project is independent of Elektron; the source
 licence does not grant rights to Elektron's firmware or private sample audio.
+
+Built with Claude Code from Anthropic using a local LLM model.

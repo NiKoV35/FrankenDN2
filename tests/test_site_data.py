@@ -102,6 +102,13 @@ class SiteDataTests(unittest.TestCase):
                 f"{donor['name']}: repo {donor['repo']!r} traces to neither "
                 'THIRD_PARTY.md nor the design spec')
 
+    def test_dn2_wishes_credited_in_third_party(self):
+        # Task 9: the sysmeter donor now carries its own THIRD_PARTY.md
+        # bullet -- the repo string the site renders for dn2-wishes must
+        # appear in the repo's attribution doc itself, not only the spec
+        # (review focus #4: the site and the doc tell one story).
+        self.assertIn('w0ts/dn2-wishes', THIRD_PARTY)
+
     def test_donor_entry_schema(self):
         donors = _donors_json()
         self.assertTrue(donors)

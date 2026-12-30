@@ -37,6 +37,7 @@ repository. Those inputs and generated firmware remain outside the public tree.
   MIT, copyright 2026 Julian Kominiak. Its SHARC-rule research informed the
   experimental instruction checker; the pinned revision and full MIT notice
   remain in `research/audits/dn2_sharc_rules.py`.
+* [w0ts/dn2-wishes](https://github.com/w0ts/dn2-wishes): AGPL-3.0. The SYSTEM METER port in `port/mods/src/sysmeter` (V1.3 sysmeter) derives from it (CPU+RAM scope re-anchored to OS 1.11; method lineage irpina/digihealth sysinfo → dn2mk2 usbprobe, GPL-2.0-or-later).
 
 Exact revisions and provenance manifests are under `port/tools`. Compatibility
 addresses, hashes and instruction-boundary metadata accompany extraction
