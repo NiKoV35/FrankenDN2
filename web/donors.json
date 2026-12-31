@@ -5,7 +5,7 @@
       "repo": "angellinares/dn2_firmware_explore",
       "url": "https://github.com/angellinares/dn2_firmware_explore",
       "licence": "AGPL-3.0-or-later",
-      "what": "vendored port/tools/dnfw snapshot — the research base plus the dnfw mods directjump, midiarp, reloadconfirm, lfolength and sendloop (sendloop left the release lineage in V1.2; the per-release panels carry the per-release truth)",
+      "what": "vendored port/tools/dnfw snapshot — the research base plus the dnfw mods directjump, midiarp, reloadconfirm, lfolength and sendloop (sendloop left the release lineage in V1.2; the per-release panels carry the per-release truth) plus lfowaves (the V1.5 LFO-waves mod — seven waveforms + three swappable wavetables; conversion pinned in port/mods/specs_v15/SOURCE.json)",
       "third_party": true
     },
     {

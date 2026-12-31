@@ -28,7 +28,7 @@ SPEC = importlib.util.spec_from_file_location('build_site', ROOT / 'tools/build_
 BUILD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BUILD)
 
-BUILDS = ('R027', 'V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4')
+BUILDS = ('R027', 'V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5')
 # Machine-local, gitignored codec outputs produced by web/build-codec.sh.
 CODEC_ARTIFACTS = ('codec-native.mjs', 'codec-native.wasm', 'codec-LICENSE.txt')
 
@@ -47,6 +47,7 @@ class BuildMappingTests(unittest.TestCase):
             'V1.2': 'releases/v1.2.json',
             'V1.3': 'releases/v1.3.json',
             'V1.4': 'releases/v1.4.json',
+            'V1.5': 'releases/v1.5.json',
         })
 
 

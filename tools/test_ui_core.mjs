@@ -4,7 +4,7 @@
 // focus #3 (error mid-build: the spinner stops, the worker's message shows,
 // the CTA re-enables for retry). Mirrors tools/test_browser_recipe.mjs style.
 import assert from 'node:assert/strict';
-import { buildLabel, formatDownloadName, precheckIdentity, statusState } from '../web/ui-core.js';
+import { addedBlock, buildLabel, formatDownloadName, precheckIdentity, statusState } from '../web/ui-core.js';
 
 // Download names: FrankenDN2_<build>.syx for every release id.
 for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5', 'R027']) {
@@ -65,5 +65,16 @@ assert.equal(unknown.enabled, true);
 // Dropdown labels: a passthrough of the site-data label field.
 assert.equal(buildLabel({ id: 'V1.3', label: 'V1.3' }), 'V1.3');
 assert.equal(buildLabel({ id: 'V1.1', label: 'V1.1 — V1.1d' }), 'V1.1 — V1.1d');
+
+// "Added in this release" block (owner website directive 2026-12-30): null
+// when the build adds nothing (empty list, missing field, no entry); a
+// heading + items block otherwise, falsy items filtered.
+assert.deepEqual(addedBlock({ added: ['x'] }),
+  { heading: 'Added in this release', items: ['x'] });
+assert.equal(addedBlock({ added: [] }), null);
+assert.equal(addedBlock({}), null);
+assert.equal(addedBlock(undefined), null);
+assert.deepEqual(addedBlock({ added: ['x', '', null, undefined, 0] }),
+  { heading: 'Added in this release', items: ['x'] });
 
 console.log('Site UI pure-helper checks passed');

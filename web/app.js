@@ -1,7 +1,7 @@
 // FrankenDN2 site flow: site-data -> dropdown/features -> pickers ->
 // precheck -> worker -> status card -> download. Pure presentation logic
 // (labels, identity precheck, status states) lives in ui-core.js.
-import { buildLabel, formatDownloadName, precheckIdentity, statusState } from './ui-core.js';
+import { addedBlock, buildLabel, formatDownloadName, precheckIdentity, statusState } from './ui-core.js';
 
 const $ = (id) => document.getElementById(id);
 const FILE_KEYS = ['dn2', 'dt2'];
@@ -67,6 +67,23 @@ function renderFeatures(entry) {
   $('release-status').textContent = entry.status;
   const host = $('features');
   host.replaceChildren();
+  // The "Added in this release" block (owner directive 2026-12-30): a
+  // small distinct summary above the features list; textContent-only.
+  const added = addedBlock(entry);
+  if (added) {
+    const block = document.createElement('div');
+    block.className = 'added-block';
+    const heading = document.createElement('h4');
+    heading.textContent = added.heading;
+    const list = document.createElement('ul');
+    for (const item of added.items) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      list.append(li);
+    }
+    block.append(heading, list);
+    host.append(block);
+  }
   for (const feature of entry.features) {
     const item = document.createElement('article');
     item.className = 'feature-item';
@@ -136,7 +153,7 @@ function validateSiteData(data) {
   for (const entry of data.builds) {
     if (typeof entry.id !== 'string' || !entry.id || typeof entry.label !== 'string' ||
         typeof entry.manifest_name !== 'string' || typeof entry.status !== 'string' ||
-        !Array.isArray(entry.features)) {
+        !Array.isArray(entry.features) || !Array.isArray(entry.added)) {
       throw new Error('Site data is incomplete. This page is not ready to build.');
     }
   }

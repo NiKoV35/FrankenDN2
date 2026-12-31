@@ -8,10 +8,10 @@ claim on the eventual site traces to a committed file (review focus #4:
 the sources section must tell the same story as ``THIRD_PARTY.md`` and
 the spec's verified donor list, pinned by ``tests/test_site_data.py``).
 No firmware, no network, no toolchain; deterministic output (sorted keys
-inside entries, fixed top-level order). The dropdown carries V1.4 only
-for now (owner decision 2026-12-30 -- ``SELECTABLE``); its panel is the
-curated ``PANELS`` entry mirroring the README's "What's in V1.4" table.
-R027 is not a builds entry.
+inside entries, fixed top-level order). The dropdown carries V1.4 and
+V1.5 (owner website directive 2026-12-30 -- ``SELECTABLE``); their panels
+are the curated ``PANELS`` entries mirroring the README's "What's in
+V1.4" / "What's in V1.5" tables. R027 is not a builds entry.
 """
 import argparse
 import json
@@ -24,13 +24,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # site dropdown.
 BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
           ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'),
-          ('V1.4', 'v1.4.json'))
+          ('V1.4', 'v1.4.json'), ('V1.5', 'v1.5.json'))
 # Selectable builds (owner decision 2026-12-30, "replace the V1.3 with
-# V1.4 on the website"): V1.4 is the only release in the site dropdown.
-# The other V1.x manifests stay committed and their recipes stay staged
+# V1.4 on the website", extended the same day by the owner's website
+# directive: "add the V1.5 in dropdown list"): V1.4 stays first/current;
+# V1.5 (rc -- hardware confirmation pending) joins the dropdown. The
+# other V1.x manifests stay committed and their recipes stay staged
 # (build_site.py); re-enabling one is adding its id here and giving it a
 # PANELS entry.
-SELECTABLE = ('V1.4',)
+SELECTABLE = ('V1.4', 'V1.5')
 # Labels are the build ids (owner: plain 'V1.1', no manifest-name
 # suffix); the map is kept for future exceptions.
 LABELS = {}
@@ -41,13 +43,17 @@ LABELS = {}
 # hardware_confirmed: "owner confirmation 2026-12-28", "HARDWARE-
 # CONFIRMED 2026-12-28"); V1.3 -- hardware-confirmed 2026-12-29,
 # superseded by V1.4; V1.4 -- the current release, hardware-confirmed
-# 2026-12-30 (validation.hardware_confirmed + the owner's exact wording).
+# 2026-12-30 (validation.hardware_confirmed + the owner's exact wording);
+# V1.5 -- rc: hardware confirmation pending (the owner's flash per
+# docs/releases/v1.5-hardware-protocol.md; releases/v1.5.json's
+# validation.hardware_confirmed).
 STATUS = {
     'V1.0': 'rc · hardware confirmation pending',
     'V1.1': 'hardware-confirmed 2026-12-28',
     'V1.2': 'hardware-confirmed 2026-12-28',
     'V1.3': 'hardware-confirmed 2026-12-29 · superseded by V1.4',
     'V1.4': 'current release · hardware-confirmed 2026-12-30',
+    'V1.5': 'rc · hardware confirmation pending',
 }
 # Feature-panel source tags. A mod row's tag is a web/donors.json name
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
@@ -57,8 +63,11 @@ SOURCE_TAGS = ('R028 base', 'R023–R027 research', 'R028 DSP')
 # base capabilities first, then the nine mods the release carries. The
 # V1.4 panel mirrors the README's "What's in V1.4" table verbatim minus
 # its links (owner request 2026-12-30); tests/test_site_data.py pins the
-# row order and the tag resolution.
-PANELS = {'V1.4': (
+# row order and the tag resolution. The V1.5 panel (owner website
+# directive 2026-12-30: V1.5 joins the dropdown) is the V1.4 rows
+# verbatim -- everything in V1.4 carries over byte-identical -- plus the
+# lfowaves row, mirroring the README's "What's in V1.5" table.
+_V14_ROWS = (
     ('Six sample Machines',
      'The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, '
      'REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, '
@@ -145,7 +154,34 @@ PANELS = {'V1.4': (
      'pages, all machines; introduced in the V1.1 line, fixed by reverting '
      'sampfix\'s Fix A busy-clear).',
      'frankendn2-original'),
-)}
+)
+# The V1.5 panel: the V1.4 rows verbatim plus the lfowaves row (name/
+# summary mirror the README's "What's in V1.5" table row, minus links;
+# tag: the dnfw donor).
+PANELS = {
+    'V1.4': _V14_ROWS,
+    'V1.5': _V14_ROWS + (
+        ('lfowaves',
+         'Seven new LFO waveforms after RAND — STEP, PULS, NOIS, TRAP and '
+         'three swappable wavetables WTB1–3 (their default content ships '
+         'inside the image) — with waveform-derived glyphs on the LFO page '
+         'and the renamed SPH controls (STPS / WDTH / TYPE / SLOP / POS; '
+         'three POS knobs for the wavetables). Upstream hardware-passed '
+         '2026-09-17 (dnfw\'s lfo-waves/lfo-waves2); FrankenDN2 places the '
+         'hardware-passed blob byte-identical (Approach A) on the R028 base '
+         'via the six-extent copier — the only new surface.',
+         'dnfw'),
+    ),
+}
+# The "Added in this release" block (owner website directive 2026-12-30:
+# a small block on top of the release features list identifying the newly
+# added features of a new release at a glance). Per-build; always emitted
+# for every builds entry (empty for older builds -- stable schema).
+ADDED = {
+    'V1.5': ('lfowaves — seven new LFO waveforms (STEP, PULS, NOIS, TRAP, '
+             'WTB1–3) with waveform-derived glyphs and three swappable '
+             'wavetables',),
+}
 
 REPO_URL = 'https://github.com/NiKoV35/FrankenDN2'
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
@@ -187,7 +223,8 @@ def build_site_data(root: Path) -> dict:
                        'label': LABELS.get(build_id, build_id),
                        'manifest_name': manifest_name,
                        'status': STATUS[build_id],
-                       'features': features})
+                       'features': features,
+                       'added': list(ADDED.get(build_id, ()))})
     return {'schema': 1, 'repo_url': REPO_URL, 'claude_line': CLAUDE_LINE,
             'elektron_note': ELEKTRON_NOTE, 'builds': builds,
             'donors': donors}

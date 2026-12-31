@@ -70,3 +70,11 @@ export function statusState(event) {
 export function buildLabel(entry) {
   return entry.label;
 }
+
+export function addedBlock(entry) {
+  // The "Added in this release" block (owner directive 2026-12-30): a small
+  // summary above the features list; null when the build adds nothing.
+  const items = Array.isArray(entry?.added) ? entry.added.filter(Boolean) : [];
+  if (!items.length) return null;
+  return { heading: 'Added in this release', items };
+}

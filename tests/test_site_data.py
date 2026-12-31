@@ -6,13 +6,14 @@ OR in the committed design spec's verified donor list -- the spec is the
 committed pin for the lineage/method/toolchain donors the plan assigns no
 ``THIRD_PARTY.md`` entry to (armio, digiemu, dn2mk2-firmware, binutils).
 Everything the generator
-emits is pinned here: the exact build-id order (V1.4 only is selectable for
-now -- owner decision 2026-12-30), the identity strings, the per-release
-status/label mapping, the V1.4 panel rows and their source-tag resolution
-(donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage labels), and
-deterministic regeneration (``build_site_data(root)`` == the committed
-``web/site-data.json`` parsed). Always runs -- committed files only, no
-firmware, no toolchain.
+emits is pinned here: the exact build-id order (V1.4 and V1.5 -- owner
+website directive 2026-12-30), the identity strings, the per-release
+status/label mapping, the V1.4 and V1.5 panel rows and their source-tag
+resolution (donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage
+labels), the per-build ``added`` fields (the "Added in this release" block,
+same directive), and deterministic regeneration (``build_site_data(root)``
+== the committed ``web/site-data.json`` parsed). Always runs -- committed
+files only, no firmware, no toolchain.
 """
 import importlib.util
 import json
@@ -30,11 +31,12 @@ THIRD_PARTY = (ROOT / 'THIRD_PARTY.md').read_text()
 DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
                '2026-12-29-frankendn2-website-design.md').read_text()
 
-# The only selectable release for now (owner decision 2026-12-30, "replace
-# the V1.3 with V1.4 on the website"); the generator's SELECTABLE tuple is
-# the switch.
-BUILDS = ('V1.4',)
-LABELS = {'V1.4': 'V1.4'}
+# The selectable releases (owner decision 2026-12-30, "replace the V1.3
+# with V1.4 on the website", extended the same day by the owner's website
+# directive: "add the V1.5 in dropdown list"); the generator's SELECTABLE
+# tuple is the switch.
+BUILDS = ('V1.4', 'V1.5')
+LABELS = {'V1.4': 'V1.4', 'V1.5': 'V1.5'}
 # The V1.4 panel rows: eight base capabilities then the nine mods
 # (mirrors the README's "What's in V1.4" table).
 V14_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
@@ -43,6 +45,12 @@ V14_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
                   '+12 dB sample gain')
 V14_MOD_NAMES = ('sysmeter', 'directjump', 'midiarp', 'reloadconfirm',
                  'lfolength', 'groupsep', 'uileds', 'sampfix', 'plockfix')
+# The V1.5 panel = the V1.4 rows verbatim plus the lfowaves row (owner
+# website directive 2026-12-30; mirrors the README's "What's in V1.5"
+# table -- everything in V1.4 carries over byte-identical).
+V15_ADDED = ('lfowaves — seven new LFO waveforms (STEP, PULS, NOIS, TRAP, '
+             'WTB1–3) with waveform-derived glyphs and three swappable '
+             'wavetables',)
 TOP_LEVEL_KEYS = ('schema', 'repo_url', 'claude_line', 'elektron_note',
                   'builds', 'donors')
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
@@ -63,8 +71,8 @@ def _site_data():
 
 class SiteDataTests(unittest.TestCase):
     def test_build_ids_exact_order(self):
-        # No R0xx in the site dropdown; V1.4 is the only selectable
-        # release for now (owner decision 2026-12-30).
+        # No R0xx in the site dropdown; V1.4 (current) and V1.5 (rc) are
+        # the selectable releases (owner website directive 2026-12-30).
         self.assertEqual([b['id'] for b in _site_data()['builds']], list(BUILDS))
 
     def test_build_labels(self):
@@ -106,6 +114,47 @@ class SiteDataTests(unittest.TestCase):
             self.assertIn(tag, pool,
                           f"{feature['name']}: source tag {tag!r} "
                           'does not resolve')
+
+    def test_v15_status_line(self):
+        # The exact status string for the rc release (owner website
+        # directive 2026-12-30: V1.5 joins the dropdown; V1.4's line
+        # unchanged).
+        v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
+        self.assertEqual(v15['status'], 'rc · hardware confirmation pending')
+
+    def test_v15_panel_rows_and_tags(self):
+        # The V1.5 panel mirrors the README's "What's in V1.5" table: the
+        # V1.4 rows verbatim (eight base capabilities then the nine mods)
+        # plus the lfowaves row, tagged dnfw. Same tag-resolution gate as
+        # the V1.4 panel (review focus #4: no dangling source claims).
+        donor_names = {d['name'] for d in _donors_json()}
+        v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
+        self.assertEqual([f['name'] for f in v15['features']],
+                         list(V14_BASE_NAMES) + list(V14_MOD_NAMES) + ['lfowaves'])
+        for feature in v15['features']:
+            self.assertEqual(set(feature), {'name', 'summary', 'donors'})
+            self.assertTrue(feature['summary'], feature['name'])
+            self.assertEqual(len(feature['donors']), 1, feature['name'])
+            tag = feature['donors'][0]
+            pool = (SITE_DATA.SOURCE_TAGS
+                    if feature['name'] in V14_BASE_NAMES else donor_names)
+            self.assertIn(tag, pool,
+                          f"{feature['name']}: source tag {tag!r} "
+                          'does not resolve')
+
+    def test_added_fields(self):
+        # The "Added in this release" block (owner website directive
+        # 2026-12-30): every builds entry carries the key -- always emitted,
+        # stable schema, empty for the older builds; V1.5 names lfowaves.
+        data = _site_data()
+        for entry in data['builds']:
+            self.assertIn('added', entry)
+            self.assertIsInstance(entry['added'], list)
+        v15 = next(b for b in data['builds'] if b['id'] == 'V1.5')
+        self.assertEqual(v15['added'], list(V15_ADDED))
+        for entry in data['builds']:
+            if entry['id'] != 'V1.5':
+                self.assertEqual(entry['added'], [], entry['id'])
 
     def test_third_party_donors_traceable(self):
         # Review focus #4: every third-party donor's repo string appears in
