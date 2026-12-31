@@ -5,134 +5,6 @@
   "elektron_note": "This project is independent from Elektron company, Elektron firmware is never redistributed; you supply your own OS files.",
   "builds": [
     {
-      "added": [],
-      "features": [
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "Six sample Machines",
-          "summary": "The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, p-locks, slice editing and the SLICES trig mode."
-        },
-        {
-          "donors": [
-            "R023–R027 research"
-          ],
-          "name": "SEM filter",
-          "summary": "A seventh filter type based on Faust's Oberheim state-variable model: low-pass → notch → high-pass with band-pass at TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER page."
-        },
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "Recorder",
-          "summary": "Recording and resampling with source selection, normalization, trimming, auditioning, saving to +Drive and optional track assignment."
-        },
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "42-channel USB audio",
-          "summary": "Class-compliant USB audio: the main mix, all 16 stereo tracks, three stereo effect returns and the physical inputs available to the computer separately."
-        },
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "Sample storage setup",
-          "summary": "Initializes the DN2's hidden flash capacity as sample storage — Elektron Transfer reports about 20 GB available on the tested DN2."
-        },
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "Slice and sample persistence",
-          "summary": "Slice grids and the preselected sample survive sample-Machine switches (e.g. ONESHOT → WERP) and cold starts."
-        },
-        {
-          "donors": [
-            "R028 base"
-          ],
-          "name": "Sample-browser popup fix",
-          "summary": "The sample browser popup opens on the D-turn after a sample load — before the fix it stayed dead after every load until a MOD → SYN page round-trip."
-        },
-        {
-          "donors": [
-            "R028 DSP"
-          ],
-          "name": "+12 dB sample gain",
-          "summary": "Sample Machines play back +12 dB hotter by default (R028's DSP section 7 patch)."
-        },
-        {
-          "donors": [
-            "dn2-wishes"
-          ],
-          "name": "sysmeter",
-          "summary": "The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold on VOICE opens a CPU/RAM overlay — CPU load over the last half second with a 3 s peak tick, and the main heap's used share — NO closes it, page keys close and go on to stock, PLAY/STOP pass; every other key and knob item is dropped while it is up; off after every power-on. Reads the baseline's own CPU-accounting counters — no new hooks on the audio path."
-        },
-        {
-          "donors": [
-            "dnfw"
-          ],
-          "name": "directjump",
-          "summary": "A pattern cued in the PTN view starts at the next step, from the playing pattern's position — toggle with UP/DOWN in the PTN view, saved with settings."
-        },
-        {
-          "donors": [
-            "dnfw"
-          ],
-          "name": "midiarp",
-          "summary": "The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI tracks and an arp-enabled MIDI track's notes play through the arpeggiator, recorded as MIDI."
-        },
-        {
-          "donors": [
-            "dnfw"
-          ],
-          "name": "reloadconfirm",
-          "summary": "Opt-in YES/NO confirmation before FUNC + NO reloads the pattern (SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock behavior)."
-        },
-        {
-          "donors": [
-            "dnfw"
-          ],
-          "name": "lfolength",
-          "summary": "The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle from the start phase and hold the value they reached — on audio and MIDI tracks."
-        },
-        {
-          "donors": [
-            "frankendn2-original"
-          ],
-          "name": "groupsep",
-          "summary": "A separator line between the DN2 and DT2 machine groups in the machine list."
-        },
-        {
-          "donors": [
-            "frankendn2-original"
-          ],
-          "name": "uileds",
-          "summary": "The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and in bank selection."
-        },
-        {
-          "donors": [
-            "frankendn2-original"
-          ],
-          "name": "sampfix",
-          "summary": "Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list."
-        },
-        {
-          "donors": [
-            "frankendn2-original"
-          ],
-          "name": "plockfix",
-          "summary": "Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear)."
-        }
-      ],
-      "id": "V1.4",
-      "label": "V1.4",
-      "manifest_name": "v1.4.json",
-      "status": "hardware-confirmed 2026-12-30 · superseded by V1.5"
-    },
-    {
       "added": [
         "lfowaves — seven new LFO waveforms (STEP, PULS, NOIS, TRAP, WTB1–3) with waveform-derived glyphs and three swappable wavetables"
       ],
@@ -267,7 +139,151 @@
       "id": "V1.5",
       "label": "V1.5",
       "manifest_name": "v1.5.json",
-      "status": "current release · hardware-confirmed 2026-12-31"
+      "status": "hardware-confirmed 2026-12-31 · superseded by V1.6 (rc)"
+    },
+    {
+      "added": [
+        "switchfix — parameters stay on screen when switching from a sample machine to a native one (no page round trip needed)"
+      ],
+      "features": [
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "Six sample Machines",
+          "summary": "The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, p-locks, slice editing and the SLICES trig mode."
+        },
+        {
+          "donors": [
+            "R023–R027 research"
+          ],
+          "name": "SEM filter",
+          "summary": "A seventh filter type based on Faust's Oberheim state-variable model: low-pass → notch → high-pass with band-pass at TYPE 127, with its computed response and LP · NOTCH · HP icons on the FILTER page."
+        },
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "Recorder",
+          "summary": "Recording and resampling with source selection, normalization, trimming, auditioning, saving to +Drive and optional track assignment."
+        },
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "42-channel USB audio",
+          "summary": "Class-compliant USB audio: the main mix, all 16 stereo tracks, three stereo effect returns and the physical inputs available to the computer separately."
+        },
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "Sample storage setup",
+          "summary": "Initializes the DN2's hidden flash capacity as sample storage — Elektron Transfer reports about 20 GB available on the tested DN2."
+        },
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "Slice and sample persistence",
+          "summary": "Slice grids and the preselected sample survive sample-Machine switches (e.g. ONESHOT → WERP) and cold starts."
+        },
+        {
+          "donors": [
+            "R028 base"
+          ],
+          "name": "Sample-browser popup fix",
+          "summary": "The sample browser popup opens on the D-turn after a sample load — before the fix it stayed dead after every load until a MOD → SYN page round-trip."
+        },
+        {
+          "donors": [
+            "R028 DSP"
+          ],
+          "name": "+12 dB sample gain",
+          "summary": "Sample Machines play back +12 dB hotter by default (R028's DSP section 7 patch)."
+        },
+        {
+          "donors": [
+            "dn2-wishes"
+          ],
+          "name": "sysmeter",
+          "summary": "The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold on VOICE opens a CPU/RAM overlay — CPU load over the last half second with a 3 s peak tick, and the main heap's used share — NO closes it, page keys close and go on to stock, PLAY/STOP pass; every other key and knob item is dropped while it is up; off after every power-on. Reads the baseline's own CPU-accounting counters — no new hooks on the audio path."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "directjump",
+          "summary": "A pattern cued in the PTN view starts at the next step, from the playing pattern's position — toggle with UP/DOWN in the PTN view, saved with settings."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "midiarp",
+          "summary": "The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI tracks and an arp-enabled MIDI track's notes play through the arpeggiator, recorded as MIDI."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "reloadconfirm",
+          "summary": "Opt-in YES/NO confirmation before FUNC + NO reloads the pattern (SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock behavior)."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "lfolength",
+          "summary": "The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle from the start phase and hold the value they reached — on audio and MIDI tracks."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "groupsep",
+          "summary": "A separator line between the DN2 and DT2 machine groups in the machine list."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "uileds",
+          "summary": "The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and in bank selection."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "sampfix",
+          "summary": "Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "plockfix",
+          "summary": "Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear)."
+        },
+        {
+          "donors": [
+            "dnfw"
+          ],
+          "name": "lfowaves",
+          "summary": "Seven new LFO waveforms after RAND — STEP, PULS, NOIS, TRAP and three swappable wavetables WTB1–3 (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (STPS / WDTH / TYPE / SLOP / POS; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's lfo-waves/lfo-waves2); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier — the only new surface."
+        },
+        {
+          "donors": [
+            "frankendn2-original"
+          ],
+          "name": "switchfix",
+          "summary": "The sample-to-native switch display fix: after switching from a sample-based Machine to a native one (e.g. ONESHOT → FM TONE), the parameter page stays on screen — before the fix it went blank and returned only after a page round trip (e.g. FILTR → SYN). Non-sample-to-native switches keep stock behavior exactly."
+        }
+      ],
+      "id": "V1.6",
+      "label": "V1.6",
+      "manifest_name": "v1.6.json",
+      "status": "rc · hardware confirmation pending"
     }
   ],
   "donors": [

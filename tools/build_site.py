@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILDS = {'R027': 'releases/r027.json', 'V1.0': 'releases/v1.0.json',
           'V1.1': 'releases/v1.1d.json', 'V1.2': 'releases/v1.2.json',
           'V1.3': 'releases/v1.3.json', 'V1.4': 'releases/v1.4.json',
-          'V1.5': 'releases/v1.5.json'}
+          'V1.5': 'releases/v1.5.json', 'V1.6': 'releases/v1.6.json'}
 # Flat site assets staged verbatim: the tuple the single-release builder
 # staged, minus the per-release recipe.json/release.json (they stage under
 # recipes/<R>/ now), plus ui-core.js (pure UI helpers) and site-data.json

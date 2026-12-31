@@ -6,9 +6,11 @@ OR in the committed design spec's verified donor list -- the spec is the
 committed pin for the lineage/method/toolchain donors the plan assigns no
 ``THIRD_PARTY.md`` entry to (armio, digiemu, dn2mk2-firmware, binutils).
 Everything the generator
-emits is pinned here: the exact build-id order (V1.4 and V1.5 -- owner
-website directive 2026-12-30), the identity strings, the per-release
-status/label mapping, the V1.4 and V1.5 panel rows and their source-tag
+emits is pinned here: the exact build-id order (V1.5 and V1.6 -- the
+owner's website pattern, settled for V1.6 on 2026-12-31: the newest rc
+joins the dropdown, the previous stays listed first as the current
+hardware-confirmed release), the identity strings, the per-release
+status/label mapping, the V1.5 and V1.6 panel rows and their source-tag
 resolution (donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage
 labels), the per-build ``added`` fields (the "Added in this release" block,
 same directive), and deterministic regeneration (``build_site_data(root)``
@@ -31,15 +33,17 @@ THIRD_PARTY = (ROOT / 'THIRD_PARTY.md').read_text()
 DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
                '2026-12-29-frankendn2-website-design.md').read_text()
 
-# The selectable releases (owner decision 2026-12-30, "replace the V1.3
-# with V1.4 on the website", extended the same day by the owner's website
-# directive: "add the V1.5 in dropdown list"); the generator's SELECTABLE
-# tuple is the switch.
-BUILDS = ('V1.4', 'V1.5')
-LABELS = {'V1.4': 'V1.4', 'V1.5': 'V1.5'}
-# The V1.4 panel rows: eight base capabilities then the nine mods
-# (the V1.4 rows of the README's "What's in V1.5" table -- owner rule
-# 2026-12-31: the README keeps one current-release "What's in" section).
+# The selectable releases (owner website pattern, settled for V1.6 on
+# 2026-12-31: the newest rc joins the dropdown, the previous stays listed
+# first as the current hardware-confirmed release -- V1.5 first, V1.6 the
+# rc; V1.4 leaves per the replace-pattern of 2026-12-30). The generator's
+# SELECTABLE tuple is the switch.
+BUILDS = ('V1.5', 'V1.6')
+LABELS = {'V1.5': 'V1.5', 'V1.6': 'V1.6'}
+# The base rows every V1.x panel carries: eight base capabilities then the
+# mods (the V1.4 rows of the README's current "What's in" table -- owner
+# rule 2026-12-31: the README keeps one current-release "What's in"
+# section).
 V14_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
                   '42-channel USB audio', 'Sample storage setup',
                   'Slice and sample persistence', 'Sample-browser popup fix',
@@ -52,6 +56,11 @@ V14_MOD_NAMES = ('sysmeter', 'directjump', 'midiarp', 'reloadconfirm',
 V15_ADDED = ('lfowaves — seven new LFO waveforms (STEP, PULS, NOIS, TRAP, '
              'WTB1–3) with waveform-derived glyphs and three swappable '
              'wavetables',)
+# The V1.6 panel = the V1.5 rows verbatim plus the switchfix row (owner
+# website pattern 2026-12-31; mirrors the README's "What's in V1.6" table
+# -- everything in V1.5 carries over byte-identical).
+V16_ADDED = ('switchfix — parameters stay on screen when switching from a '
+             'sample machine to a native one (no page round trip needed)',)
 TOP_LEVEL_KEYS = ('schema', 'repo_url', 'claude_line', 'elektron_note',
                   'builds', 'donors')
 CLAUDE_LINE = 'Built with Claude Code from Anthropic using a local LLM model.'
@@ -72,8 +81,9 @@ def _site_data():
 
 class SiteDataTests(unittest.TestCase):
     def test_build_ids_exact_order(self):
-        # No R0xx in the site dropdown; V1.4 (current) and V1.5 (rc) are
-        # the selectable releases (owner website directive 2026-12-30).
+        # No R0xx in the site dropdown; V1.5 (current, hardware-confirmed)
+        # and V1.6 (rc) are the selectable releases (owner website pattern,
+        # settled for V1.6 on 2026-12-31).
         self.assertEqual([b['id'] for b in _site_data()['builds']], list(BUILDS))
 
     def test_build_labels(self):
@@ -89,48 +99,25 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(data['elektron_note'], ELEKTRON_NOTE)
         self.assertEqual(list(data.keys()), list(TOP_LEVEL_KEYS))
 
-    def test_v14_status_line(self):
-        # The exact status string for the superseded predecessor.
-        v14 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.4')
-        self.assertEqual(v14['status'],
-                         'hardware-confirmed 2026-12-30 · superseded by V1.5')
-
-    def test_v14_panel_rows_and_tags(self):
-        # The V1.4 panel mirrors the V1.4 rows of the README's
-        # "What's in V1.5" table (owner rule 2026-12-31: the README keeps
-        # one current-release "What's in" section): the eight base
-        # capabilities then the nine mods, in order. Base rows
-        # carry a SOURCE_TAGS stage label (a plain chip); mod rows carry a
-        # donors.json name (a linked chip). Review focus #4: no dangling
-        # source claims on the page.
-        donor_names = {d['name'] for d in _donors_json()}
-        v14 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.4')
-        self.assertEqual([f['name'] for f in v14['features']],
-                         list(V14_BASE_NAMES) + list(V14_MOD_NAMES))
-        for feature in v14['features']:
-            self.assertEqual(set(feature), {'name', 'summary', 'donors'})
-            self.assertTrue(feature['summary'], feature['name'])
-            self.assertEqual(len(feature['donors']), 1, feature['name'])
-            tag = feature['donors'][0]
-            pool = (SITE_DATA.SOURCE_TAGS
-                    if feature['name'] in V14_BASE_NAMES else donor_names)
-            self.assertIn(tag, pool,
-                          f"{feature['name']}: source tag {tag!r} "
-                          'does not resolve')
-
     def test_v15_status_line(self):
-        # The exact status string for the current release (owner
-        # hardware-confirmed V1.5 on 2026-12-31: "everything is now ok
-        # with lfowaves").
+        # The exact status string for the hardware-confirmed predecessor
+        # (owner hardware-confirmed V1.5 on 2026-12-31: "everything is now
+        # ok with lfowaves"; the V1.6 rc joined the dropdown the same day).
         v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
         self.assertEqual(v15['status'],
-                         'current release · hardware-confirmed 2026-12-31')
+                         'hardware-confirmed 2026-12-31 · superseded by V1.6 (rc)')
+
+    def test_v16_status_line(self):
+        # The exact status string for the rc (hardware confirmation pending;
+        # the default build target stays V1.5 until the owner confirms).
+        v16 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.6')
+        self.assertEqual(v16['status'], 'rc · hardware confirmation pending')
 
     def test_v15_panel_rows_and_tags(self):
-        # The V1.5 panel mirrors the README's "What's in V1.5" table: the
-        # V1.4 rows verbatim (eight base capabilities then the nine mods)
-        # plus the lfowaves row, tagged dnfw. Same tag-resolution gate as
-        # the V1.4 panel (review focus #4: no dangling source claims).
+        # The V1.5 panel mirrors the README's "What's in" table: the V1.4
+        # rows verbatim (eight base capabilities then the nine mods) plus
+        # the lfowaves row, tagged dnfw. Same tag-resolution gate as the
+        # V1.4 panel had (review focus #4: no dangling source claims).
         donor_names = {d['name'] for d in _donors_json()}
         v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
         self.assertEqual([f['name'] for f in v15['features']],
@@ -146,18 +133,45 @@ class SiteDataTests(unittest.TestCase):
                           f"{feature['name']}: source tag {tag!r} "
                           'does not resolve')
 
+    def test_v16_panel_rows_and_tags(self):
+        # The V1.6 panel mirrors the README's "What's in V1.6" table: the
+        # V1.5 rows verbatim (the eight base capabilities, the nine mods
+        # and lfowaves) plus the switchfix row, tagged frankendn2-original
+        # (our own hook). Same tag-resolution gate (review focus #4).
+        donor_names = {d['name'] for d in _donors_json()}
+        v16 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.6')
+        self.assertEqual([f['name'] for f in v16['features']],
+                         list(V14_BASE_NAMES) + list(V14_MOD_NAMES)
+                         + ['lfowaves', 'switchfix'])
+        for feature in v16['features']:
+            self.assertEqual(set(feature), {'name', 'summary', 'donors'})
+            self.assertTrue(feature['summary'], feature['name'])
+            self.assertEqual(len(feature['donors']), 1, feature['name'])
+            tag = feature['donors'][0]
+            pool = (SITE_DATA.SOURCE_TAGS
+                    if feature['name'] in V14_BASE_NAMES else donor_names)
+            self.assertIn(tag, pool,
+                          f"{feature['name']}: source tag {tag!r} "
+                          'does not resolve')
+        switchfix = next(f for f in v16['features'] if f['name'] == 'switchfix')
+        self.assertEqual(switchfix['donors'], ['frankendn2-original'])
+
     def test_added_fields(self):
         # The "Added in this release" block (owner website directive
         # 2026-12-30): every builds entry carries the key -- always emitted,
-        # stable schema, empty for the older builds; V1.5 names lfowaves.
+        # stable schema; V1.5 names lfowaves, V1.6 names switchfix (the
+        # owner's pattern: each release's panel identifies its own new
+        # features); anything else selectable stays empty.
         data = _site_data()
         for entry in data['builds']:
             self.assertIn('added', entry)
             self.assertIsInstance(entry['added'], list)
         v15 = next(b for b in data['builds'] if b['id'] == 'V1.5')
         self.assertEqual(v15['added'], list(V15_ADDED))
+        v16 = next(b for b in data['builds'] if b['id'] == 'V1.6')
+        self.assertEqual(v16['added'], list(V16_ADDED))
         for entry in data['builds']:
-            if entry['id'] != 'V1.5':
+            if entry['id'] not in ('V1.5', 'V1.6'):
                 self.assertEqual(entry['added'], [], entry['id'])
 
     def test_third_party_donors_traceable(self):

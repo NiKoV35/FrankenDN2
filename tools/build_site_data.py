@@ -8,12 +8,14 @@ claim on the eventual site traces to a committed file (review focus #4:
 the sources section must tell the same story as ``THIRD_PARTY.md`` and
 the spec's verified donor list, pinned by ``tests/test_site_data.py``).
 No firmware, no network, no toolchain; deterministic output (sorted keys
-inside entries, fixed top-level order). The dropdown carries V1.4 and
-V1.5 (owner website directive 2026-12-30 -- ``SELECTABLE``); their panels
-are the curated ``PANELS`` entries mirroring the README's "What's in
-V1.5" table (owner rule 2026-12-31: the README keeps one current-release
-"What's in" section listing everything the release carries -- V1.4's rows
-live inside it). R027 is not a builds entry.
+inside entries, fixed top-level order). The dropdown carries V1.5 and
+V1.6 (owner website pattern, settled for V1.6 on 2026-12-31 --
+``SELECTABLE``: the newest rc joins, the previous stays listed first as
+the current hardware-confirmed release); their panels are the curated
+``PANELS`` entries mirroring the README's "What's in V1.6" table (owner
+rule 2026-12-31: the README keeps one current-release "What's in" section
+listing everything the release carries -- the older rows live inside it).
+R027 is not a builds entry.
 """
 import argparse
 import json
@@ -26,16 +28,19 @@ ROOT = Path(__file__).resolve().parents[1]
 # site dropdown.
 BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
           ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'),
-          ('V1.4', 'v1.4.json'), ('V1.5', 'v1.5.json'))
-# Selectable builds (owner decision 2026-12-30, "replace the V1.3 with
-# V1.4 on the website", extended the same day by the owner's website
-# directive: "add the V1.5 in dropdown list"): V1.4 + V1.5 both stay in
-# the dropdown; V1.5 is the current release (hardware-confirmed
-# 2026-12-31) and the site's default selection (app.js picks the last
-# entry). The other V1.x manifests stay committed and their recipes stay
-# staged (build_site.py); re-enabling one is adding its id here and
-# giving it a PANELS entry.
-SELECTABLE = ('V1.4', 'V1.5')
+          ('V1.4', 'v1.4.json'), ('V1.5', 'v1.5.json'),
+          ('V1.6', 'v1.6.json'))
+# Selectable builds (owner website pattern, settled for V1.6 on
+# 2026-12-31: the newest rc joins the dropdown, the previous stays listed
+# first as the current hardware-confirmed release -- V1.5 first, V1.6 the
+# rc; V1.4 leaves per the replace-pattern of 2026-12-30, "replace the V1.3
+# with V1.4 on the website"). V1.5 is the hardware-confirmed current
+# release; app.js picks the last entry as the default selection, so the
+# site defaults to the V1.6 rc until the owner's hardware confirmation
+# (the default build target stays V1.5 until then). The other V1.x
+# manifests stay committed and their recipes stay staged (build_site.py);
+# re-enabling one is adding its id here and giving it a PANELS entry.
+SELECTABLE = ('V1.5', 'V1.6')
 # Labels are the build ids (owner: plain 'V1.1', no manifest-name
 # suffix); the map is kept for future exceptions.
 LABELS = {}
@@ -46,15 +51,17 @@ LABELS = {}
 # hardware_confirmed: "owner confirmation 2026-12-28", "HARDWARE-
 # CONFIRMED 2026-12-28"); V1.3 -- hardware-confirmed 2026-12-29,
 # superseded by V1.4; V1.4 -- hardware-confirmed 2026-12-30, superseded
-# by V1.5; V1.5 -- the current release, hardware-confirmed 2026-12-31
-# (validation.hardware_confirmed + the owner's exact wording).
+# by V1.5; V1.5 -- hardware-confirmed 2026-12-31 (the owner's exact
+# wording: "everything is now ok with lfowaves"), superseded by the V1.6
+# rc; V1.6 -- status 'rc', hardware confirmation pending.
 STATUS = {
     'V1.0': 'rc · hardware confirmation pending',
     'V1.1': 'hardware-confirmed 2026-12-28',
     'V1.2': 'hardware-confirmed 2026-12-28',
     'V1.3': 'hardware-confirmed 2026-12-29 · superseded by V1.4',
     'V1.4': 'hardware-confirmed 2026-12-30 · superseded by V1.5',
-    'V1.5': 'current release · hardware-confirmed 2026-12-31',
+    'V1.5': 'hardware-confirmed 2026-12-31 · superseded by V1.6 (rc)',
+    'V1.6': 'rc · hardware confirmation pending',
 }
 # Feature-panel source tags. A mod row's tag is a web/donors.json name
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
@@ -158,23 +165,40 @@ _V14_ROWS = (
      'sampfix\'s Fix A busy-clear).',
      'frankendn2-original'),
 )
-# The V1.5 panel: the V1.4 rows verbatim plus the lfowaves row (name/
-# summary mirror the README's "What's in V1.5" table row, minus links;
-# tag: the dnfw donor).
+# The lfowaves row (the V1.5 panel's addition): name/summary mirror the
+# README's "What's in" table row, minus links; tag: the dnfw donor.
+_LFOWAVES_ROW = (
+    'lfowaves',
+    'Seven new LFO waveforms after RAND — STEP, PULS, NOIS, TRAP and '
+    'three swappable wavetables WTB1–3 (their default content ships '
+    'inside the image) — with waveform-derived glyphs on the LFO page '
+    'and the renamed SPH controls (STPS / WDTH / TYPE / SLOP / POS; '
+    'three POS knobs for the wavetables). Upstream hardware-passed '
+    '2026-09-17 (dnfw\'s lfo-waves/lfo-waves2); FrankenDN2 places the '
+    'hardware-passed blob byte-identical (Approach A) on the R028 base '
+    'via the six-extent copier — the only new surface.',
+    'dnfw',
+)
+# The switchfix row (the V1.6 panel's addition): name/summary mirror the
+# README's "What's in V1.6" table row, minus links; tag: our own work
+# (frankendn2-original -- third_party: false in donors.json).
+_SWITCHFIX_ROW = (
+    'switchfix',
+    'The sample-to-native switch display fix: after switching from a '
+    'sample-based Machine to a native one (e.g. ONESHOT → FM TONE), the '
+    'parameter page stays on screen — before the fix it went blank and '
+    'returned only after a page round trip (e.g. FILTR → SYN). '
+    'Non-sample-to-native switches keep stock behavior exactly.',
+    'frankendn2-original',
+)
+# The V1.5 panel: the V1.4 rows verbatim plus the lfowaves row --
+# everything in V1.4 carries over byte-identical. The V1.6 panel (owner
+# website pattern 2026-12-31): the V1.5 rows verbatim plus the switchfix
+# row, mirroring the README's "What's in V1.6" table.
 PANELS = {
     'V1.4': _V14_ROWS,
-    'V1.5': _V14_ROWS + (
-        ('lfowaves',
-         'Seven new LFO waveforms after RAND — STEP, PULS, NOIS, TRAP and '
-         'three swappable wavetables WTB1–3 (their default content ships '
-         'inside the image) — with waveform-derived glyphs on the LFO page '
-         'and the renamed SPH controls (STPS / WDTH / TYPE / SLOP / POS; '
-         'three POS knobs for the wavetables). Upstream hardware-passed '
-         '2026-09-17 (dnfw\'s lfo-waves/lfo-waves2); FrankenDN2 places the '
-         'hardware-passed blob byte-identical (Approach A) on the R028 base '
-         'via the six-extent copier — the only new surface.',
-         'dnfw'),
-    ),
+    'V1.5': _V14_ROWS + (_LFOWAVES_ROW,),
+    'V1.6': _V14_ROWS + (_LFOWAVES_ROW, _SWITCHFIX_ROW),
 }
 # The "Added in this release" block (owner website directive 2026-12-30:
 # a small block on top of the release features list identifying the newly
@@ -184,6 +208,8 @@ ADDED = {
     'V1.5': ('lfowaves — seven new LFO waveforms (STEP, PULS, NOIS, TRAP, '
              'WTB1–3) with waveform-derived glyphs and three swappable '
              'wavetables',),
+    'V1.6': ('switchfix — parameters stay on screen when switching from a '
+             'sample machine to a native one (no page round trip needed)',),
 }
 
 REPO_URL = 'https://github.com/NiKoV35/FrankenDN2'

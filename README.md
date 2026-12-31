@@ -116,9 +116,10 @@ playable samples through Transfer after installation.
 
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
 2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
-   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.5 is selected
-   by default), choose **Build firmware**, then download the verified
-   **V1.5** `.syx`.
+   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (the site selects
+   the newest release by default — V1.6, the rc; V1.5 stays the
+   hardware-confirmed recommendation), choose **Build firmware**, then
+   download the verified **V1.5** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
    Let installation finish, then boot the DN2 into normal playing mode.
 4. If sample uploads already work, skip formatting. If sample storage needs
