@@ -62,8 +62,8 @@ image:
   / `subq` / `bne` loop); boot-path cave execution and minimal-clobber
   register discipline from `scripts/build_cave_boot_proof.py`.
 
-Outputs are ≤ the caller's budget (default ``MAX_BYTES`` = 128; the V1.5
-reservation is 160 -- see ``reservation()``) and padded with nops to a
+Outputs are ≤ the caller's budget (default ``MAX_BYTES`` = 128; the V1.5/V1.6
+reservations are 160 -- see ``reservation()``) and padded with nops to a
 multiple of 4, so a copier placed at a 4-aligned VA keeps its table
 longwords 4-aligned. Placement validation (fits the reservation, extent
 ranges) is the stage's job; this module refuses inputs it cannot encode
@@ -74,15 +74,18 @@ import struct
 GRAFT = 0x4030B980
 MAX_BYTES = 128
 
-# Version-scoped reservations (V1.5, Task 4): the six-extent copier needs
-# 136 B, beyond the historical 128 B. Scoped per build id so V1.0-V1.4
-# chunk src_vas -- and every committed gate hash -- stay untouched; the
-# stage/emitter pass ``reservation(build_id)`` as generate()'s max_bytes.
-RESERVATIONS = {'V1.5': 160}
+# Version-scoped reservations: V1.5's six-extent copier needs 136 B (Task 4)
+# and V1.6's seven-extent copier needs 148 B (Task 3) -- 64 B code + 12 B
+# per extent -- both beyond the historical 128 B. Scoped per build id so
+# V1.0-V1.5 chunk src_vas -- and every committed gate hash -- stay untouched
+# and provably byte-reproducible; the stage/emitter pass
+# ``reservation(build_id)`` as generate()'s max_bytes.
+RESERVATIONS = {'V1.5': 160, 'V1.6': 160}
 
 
 def reservation(build_id=None) -> int:
-    """The copier reservation for a build: 160 B for V1.5, 128 B elsewhere.
+    """The copier reservation for a build: 160 B for V1.5/V1.6, 128 B
+    elsewhere.
 
     The reservation is version-scoped so old releases keep their exact
     placement (and their committed gate hashes); the budget refusal still

@@ -59,6 +59,11 @@ FIVE = [(0x403AA440 + 0x40*i, 0x46790000 + 0x40*i, 12) for i in range(5)]
 # first-chunk VA (copier + 160).
 SIX = [(0x403AA460 + 0x40*i, 0x46780000 + 0x40*i, 12) for i in range(6)]
 
+# V1.6 (Task 3): the seven-extent load -- 64 B code + 7*12 B table = 148 B,
+# inside the version-scoped 160 B V1.6 reservation (12 B headroom). SIX's
+# shape plus switchfix's dst 0x467F0000 (the chunk slot V1.6 takes).
+SEVEN = SIX + [(0x403AA460 + 0x40*6, 0x467F0000, 12)]
+
 # Real R028 staged parent for the placement-vector test (skipIf pattern
 # shared with tests/test_v1_scan.py / tests/test_v1_stage.py).
 PARENT = Path(os.environ.get('DN2_R028_DIR', '/Users/nikov/IA/build/r028-p2'))
@@ -231,6 +236,26 @@ class V1CopierGenerate(unittest.TestCase):
         for i, extent in enumerate(SIX):
             self.assertEqual(struct.unpack_from('>III', blob, tbl + 12*i), extent)
 
+    def test_seven_extents_fit_148_under_a_160_budget(self):
+        # V1.6's seven-extent load under the version-scoped 160 B
+        # reservation: 148 B (64 B code + 7*12 B table), N == 7 encoded,
+        # table 4-aligned at 0x40. The positive side of V1.6's budget; the
+        # default 128 B still refuses it -- the refusal fires per budget.
+        blob = copier.generate(SEVEN, max_bytes=160)
+        self.assertIsInstance(blob, bytes)
+        self.assertEqual(len(blob), 148)
+        self.assertEqual(len(blob) % 4, 0)
+        self.assertEqual(blob[0x0C:0x0E], b'\x22\x3c')
+        self.assertEqual(struct.unpack('>I', blob[0x0E:0x12])[0], 7)
+        packed = _packed_table(SEVEN)
+        self.assertIn(packed, blob)
+        tbl = blob.index(packed)
+        self.assertEqual(tbl, 0x40)
+        for i, extent in enumerate(SEVEN):
+            self.assertEqual(struct.unpack_from('>III', blob, tbl + 12*i), extent)
+        with self.assertRaisesRegex(ValueError, r'exceeds 128 B'):
+            copier.generate(SEVEN)
+
     def test_rejects_budget_overflow(self):
         # 6 extents cannot fit the DEFAULT 128 B reservation (64 B code +
         # 6*12 B table = 136 B); the V1.5-scoped 160 B budget's positive
@@ -327,18 +352,20 @@ class V11CopierCoverage(unittest.TestCase):
 
 
 class ReservationTests(unittest.TestCase):
-    """Version-scoped reservation (V1.5, Task 4): the six-extent copier
-    needs 136 B, beyond the historical 128 B; the reservation is scoped per
-    build id so V1.0-V1.4 chunk src_vas -- and every committed gate hash --
-    stay untouched. The overflow refusal still fires per effective budget."""
+    """Version-scoped reservation (V1.5 Task 4, V1.6 Task 3): the six-extent
+    copier needs 136 B and the seven-extent copier 148 B, beyond the
+    historical 128 B; the reservation is scoped per build id so V1.0-V1.5
+    chunk src_vas -- and every committed gate hash -- stay untouched. The
+    overflow refusal still fires per effective budget."""
 
     def test_reservation_table_and_scoping(self):
         self.assertEqual(copier.MAX_BYTES, 128)
-        self.assertEqual(copier.RESERVATIONS, {'V1.5': 160})
+        self.assertEqual(copier.RESERVATIONS, {'V1.5': 160, 'V1.6': 160})
         self.assertEqual(copier.reservation(None), 128)
         self.assertEqual(copier.reservation('V1.0'), 128)
         self.assertEqual(copier.reservation('V1.4'), 128)
         self.assertEqual(copier.reservation('V1.5'), 160)
+        self.assertEqual(copier.reservation('V1.6'), 160)
 
     def test_six_extents_still_refuse_the_default_budget(self):
         # generate() without max_bytes= keeps the 128 B default: the scoped
