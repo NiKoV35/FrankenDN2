@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.6",
+  "status": "rc",
+  "date": "2026-12-31",
+  "stable_baseline": "R028",
+  "previous_stable": "V1.5",
+  "outputs": {
+    "main_sha256": "f62e80ea342002bdb372bd74ad9dd2415d053b9c2009fc912a3df5fa561cbe0f",
+    "expanded_main_sha256": "55b37281d221264fee15f328473d8c7b9d21aa0877cca01ffbedc8071b0708a6",
+    "runtime_sha256": "d2e56cd3ea85f0b3d5cec99ecbe53833f24fd4a59ca8c6d28f1153389d801942",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "f678e3edcad472e8d4af8e82c2080dacd49afa62faa34c47f0ce8a2959ace69b",
+    "sysex_bytes": 2587808,
+    "sysex_name": "V1.6.syx"
+  },
+  "changes": [
+    "V1.6 = V1.5 + switchfix -- the sample-to-native machine-switch display fix (owner-reported bug: when switching from a sample-based machine to a native one -- e.g. a ONESHOT machine loaded on a track switched to FM TONE -- the parameter screen disappears and only reappears after a page round trip, e.g. FILTR then SYN). ROOT CAUSE (pinned 2026-12-31, emulator): R028's sampler_machine_persist graft (0x47ACFD68) fully replaces the stock machine-setter change path; after a sample-to-native switch the page-view list is left with the real views closed and the stale machine-menu view open+current, so the page renderer draws nothing until a round trip rebuilds the list. THE FIX replays the round-trip recovery at switch time: a 132 B chunk-RAM hook (0x467F0000) detects the transition (old machine id >= 5 && new < 5 -- samples 5..10, native 0..3, id 4 non-selectable), marks the stale entry removable ([entry]+0x30 := 1, under head-plausible / cur-in-list / entry-owner==parent guards), calls the stock page-list prune FUN_4011DA00(parent) -- the same recovery a page round trip performs -- then tail-jumps to the unchanged R028 machine-setter graft, so the switch proceeds exactly as R028 shipped it -- the hook only repairs the view list before the handoff. DELIVERY: one 6-byte jsr retarget of the setter's LIVE change branch at 0x4004CC9A (the parent's jsr into the graft; 0x4004CCA6 is dead code on this base -- the graft never falls through to it -- ruling 3) onto the hook; non-sample-to-native switches (native-to-native, sample-to-sample, native-to-sample) keep stock behavior exactly -- the hook's condition passes them through untouched. SEVEN EXTENTS: the copier reservation stays version-scoped to 160 B (148 B used; V1.0-V1.5 provably untouched -- their chunk src_vas and every committed gate hash are unchanged, and the six carried chunk src VAs are identical to V1.5's because the reservation did not move). NO DSP-SIDE WORK: section 7 = R028's ae315fc0... unchanged. P-LOCK NON-REGRESSION (the owner's hard constraint): plockfix's three reverted defer tails (0x4006500C/0A8/160 = 4eb940055ca6), the sampfix trampoline (0x4028DAC0 = 206f0004422802684ef940055ca6, dead code) and Fix B (0x4005E846 = 47abf274) are pinned as switchfix's guards and re-asserted in the V1.6 image. TRACEABILITY: the V1.6 expanded image differs from the hardware-confirmed V1.5 expanded image by exactly the switchfix surface -- the stamp byte ('5'->'6' at 0x4037FFAB), the one jsr retarget at 0x4004CC9A, the 148 B seven-extent copier (vs the 136 B six-extent -- same 160 B reservation, same copier VA 0x403aa3c0, so the six carried chunk src VAs are unchanged) + the bootstrap jmp retarget, and the new 132 B switchfix blob region (src 0x403ac784, dst 0x467F0000); the ten carried mods' code and edits and the six carried chunk src/dst VAs are byte-identical (the same-session carry-over + placement tests prove it -- the spec pins refuse any drift). Stamp b'V1.6' = 56312e36 @0x4037ffa8.",
+    {
+      "id": "switchfix",
+      "summary": "The sample-to-native machine-switch display fix: switching from a sample-based machine (ONESHOT/WERP/STRETCH/REPITCH/GRID/SLICE) to a native machine (FM TONE and friends) left the parameter screen empty until a page round trip; the page is now restored immediately at the switch. Mechanism: a 132 B chunk-RAM hook (0x467F0000) detects the sample-to-native transition, marks the stale machine-menu entry removable, replays the stock page-list prune (the same recovery a page round trip performs), then hands off to the unchanged R028 machine-setter graft; delivered via one 6-byte jsr retarget at 0x4004CC9A (the live change branch). Seven extents, the copier reservation stays version-scoped to 160 B (148 B used; V1.0-V1.5 provably untouched); no DSP-side work -- section 7 = R028's ae315fc0... unchanged; plockfix's p-lock fix bytes (the three reverted tails, the sampfix trampoline, Fix B) pinned as guards and re-asserted in the image.",
+      "emulator_status": "Emulator-proven at design time (2026-12-31, pinned digikit 6f812e994, -I): the repro (a sample-to-native switch leaves the parameter screen empty until a page round trip) reproduces on the R028 control twin, and the mark+prune mechanism is proven on the V1.6 twin (~/IA/build/v16-debug records: repro_switch.py / repro_v16.py, probe_mark.py / probe_fix.py / probe_parent.py, the r028-v16 / v14 / v15 gesture logs). The delivery-verification pass -- the boot gate on the delivered-image twin, the full switch matrix on the V1.6 twin, twin-vs-control RAM reads, the packaging roundtrip -- updates this field when it runs.",
+      "hardware_status": "emulator-proven (the repro + the mark/prune mechanism on the V1.6 twin; the full switch-matrix run is part of the delivery-verification pass); hardware confirmation pending -- the fix is emulator-proven, the on-unit gesture is the owner's trial (design §5)"
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [
+      "V1.6 itself (V1.6.syx, f678e3ed...): HARDWARE CONFIRMATION PENDING (rc, 2026-12-31). The switchfix mechanism is emulator-proven (the repro + the mark/prune mechanism on the V1.6 twin -- see changes[1].emulator_status); it closes with the delivery-verification pass (the switch-matrix run on the delivered-image twin) and the owner's hardware trial. The default --target stays V1.5 until V1.6's hardware confirmation (the switch is its own commit, the cdc99e1 pattern).",
+      "Inherited confirmations (carry over unchanged from the V1.5 record): V1.5 blanket 2026-12-31 ('everything is now ok with lfowaves' on the fixed image 86384f66...); V1.4 blanket 2026-12-30 ('everything is working'); V1.3 blanket 2026-12-29 ('Flash is confirmed on hardware and working fine'); V1.2 blanket 2026-12-28 ('flashed and OK'); V1.1d 2026-12-28 (sampfix Fix A + Fix B + the counterbook); V1.1a blanket 2026-12-19 (the four carried vendored mods directjump/midiarp/reloadconfirm/lfolength + groupsep/uileds, byte-identical since). V1.6's delta against the hardware-confirmed V1.5 image is exactly the switchfix surface (the stamp byte, the one jsr retarget at 0x4004CC9A, the 148 B seven-extent copier + bootstrap jmp, the new 132 B blob region); the ten carried mods' code and edits are byte-identical (the same-session carry-over test), so everything V1.5 was confirmed for carries over by construction, minus the new switchfix surface."
+    ],
+    "offline_checked": [
+      "V1.6 spec chain: specs.SPECS_V12 (the four vendored mods, pins unchanged in port/mods/specs/SOURCE.json) + specs_v11.SPECS_V11 (groupsep/uileds/sampfix, pins unchanged) + specs_v13.SPECS_V13 (sysmeter, pin unchanged) + specs_v14.SPECS_V14 (plockfix, pin unchanged) + specs_v15.SPECS_V15 (lfowaves, pin unchanged) + specs_v16.SPECS_V16 (switchfix, pinned in specs_v16/SOURCE.json: origin frankendn2-original -- our own hook; the builder port/mods/src/switchfix/build.py hand-assembles switchfix.s -- dual-decoder-verified, no FPU, no .bss -- and its verify_stock re-reads the site + the three tails against the pinned parent and cross-checks the trampoline/Fix B pins three ways (the parent x plockfix.json guards x sampfix.json edits, all sha-pinned through their SOURCE.json) or refuses). The stage's --v1.6 path refuses --mods/--proof-zone and is mutually exclusive with --v1.1--v1.5; the v10-v15 paths are untouched (V1.0-V1.5 reproducibility preserved -- the same-session V1.4/V1.5 build tests).",
+      "Placement: seven extents, dst-ascending chunk map with switchfix last at 0x467F0000 (then reloadconfirm 0x467e0000, midiarp 0x467d0000, lfolength 0x467b0000, sysmeter 0x467a0000, directjump 0x46790000, lfowaves 0x46780000 -- the six carried dst VAs unchanged from V1.5's); the 148 B seven-extent copier at the parent image end 0x403aa3c0 with the version-scoped 160 B reservation (V1.0-V1.4 keep 128 B -- their chunk src_vas and every committed gate hash provably untouched; V1.5 keeps 160 B and its six chunk src VAs are identical to V1.6's), the first V1.6 chunk src 0x403aa460 (= copier+160), and the bootstrap jmp retarget (ruling B2) are receipt-verified and test-asserted (tests/test_v16_stage.py).",
+      "switchfix delivery (ruling 3): the 132 B hook blob lands verbatim at its placed src 0x403ac784; the hook's runtime VA 0x467F0000 rides in the copier's extent table; the one 6-byte jsr (4eb9467f0000) at 0x4004CC9A retargets the LIVE change branch -- the design's original cca6/bsr site is dead code on this base (R028's graft never falls through to it) and was dropped for the live site, whose guard refuses any drift; the hook's condition (old>=5 && new<5) + the list guards (head-plausible, cur-in-list, entry-owner==parent) keep non-sample-to-native switches stock-exact; plockfix's p-lock fix bytes (the three tails 4eb940055ca6, the trampoline dead code, Fix B 47abf274) are pinned as guards and re-asserted in the image (tests/test_v16_stage.py::test_every_spec_edit_landed -- review focus #1).",
+      "DSP provenance: V1.6 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256); V1.6 has no DSP-side work.",
+      "Clean reproducibility gate: python3 build.py --target V1.6 reproduces V1.6's delivered syx byte-identically (f678e3ed...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.6 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the V1.6 tree at the manifest commit: 417 passed + 0 failed (bare python3 -m pytest from the repo root); this plan adds tests/test_v16_specs.py (9 tests), tests/test_v16_stage.py (17 tests) and tests/test_v16_build.py (8 tests). The delivery-verification pass updates this record with the final suite, both node gates and the emulator evidence."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-31",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.6`) reproduces V1.6's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v16.py chains the gate-configured R028 build (official inputs) into the V1.6 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.6: the V1.5 ten mods plus specs_v16 switchfix -- the sample-to-native machine-switch display fix), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. switchfix rides as our own 132 B hook blob (sha-gated: specs_v16/SOURCE.json pins the spec json and the blob 86f32511...; the builder port/mods/src/switchfix/build.py hand-assembles switchfix.s -- dual-decoder-verified, no FPU, no .bss -- and re-verifies every site byte against the pinned parent at build time); the copier reservation stays version-scoped (160 B for V1.5/V1.6, 128 B for V1.0-V1.4), so the older targets stay reproducible with their committed chunk src_vas untouched (releases/v1.0.json / v1.1d.json / v1.2.json / v1.3.json / v1.4.json / v1.5.json + their spec sets untouched; the browser recipes were re-emitted for the stage-script + copier-script provenance pins, every other byte identical -- operations, identities, placements and reconstructed images). The default --target stays V1.5 until V1.6's hardware confirmation (the switch is its own commit, the cdc99e1 pattern); V1.0-V1.5 remain reproducible via explicit --target. Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser V1.6 recipe is emitted by tools/build_recipes.py (sha-gated against this manifest); at the manifest commit the V1.0-V1.5 recipes stay committed and the V1.6 recipe is not yet emitted."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "Inherited (the V1.4 record, hardware-confirmed 2026-12-30, owner: 'everything is working'): the p-lock fix's evidence is hardware-only by nature and stays so (ruling 4.3) -- the emulator cannot make parameter locks (no sequencer lock recording) and its panel input never registers the held-trig state the defer jobs need (probed 2026-12-30: the held bitmap 0x445A1E30 never sets and the held-trig turn thunk 0x40037CB6 never fires), so neither the escape nor the revert is observable there. V1.6 ships plockfix + sampfix byte-identical to V1.4's/V1.5's (the carry-over test); the V1.4 hardware confirmation is the evidence. The emulator gate covers boot + UI + no-fault only.",
+    "Inherited (the V1.4 record): the sampfix fresh-load SAMP symptom did NOT return on V1.4 hardware -- the documented two-root-cause risk did not realise (owner's blanket confirmation 2026-12-30). For the record: sampfix's original symptom (fresh boot -> new project -> load sample-based Machine -> the first D-encoder turn on SAMP scrolls the sample list instead of opening the context layer; a page round-trip heals it) had two root causes -- Fix A (the busy byte, REVERTED in V1.4) and Fix B (graft registration, retained, byte-identical + guard-verified); V1.1d was hardware-confirmed as the bundle and Fix A was never validated alone, so the risk was documented at delivery. The V1.4a targeted busy-heal fallback was not needed; the analysis stays on record for any future release that touches the busy-byte path. V1.6 ships both fixes unchanged.",
+    "The sysmeter's CPU row shows '--' under the emulator and is a hardware-trial item (inherited from V1.3): DTCN0 (0xFC07000C, DMA timer 0's counter) reads 0 in the pinned emulator, so every DTCN0-derived counter stays 0 there. switches/FRAMES do advance under the emulator, so the hook machinery is live; only the tick source is emulator-dead. V1.6 ships sysmeter unchanged.",
+    "Two documented CPU-figure biases (inherited from V1.3; owner trial list): (1) the baseline's ISR correction is 'ISR time while the idle task is current' (idle2 @0x402CF8A0) rather than dn2-wishes' interval-flag-gated isr_in_idle; (2) the baseline credits no time to the prio-2 file worker, so LOAD/SAVE/INIT-NEW time reads as load. Neither is fixable without re-hooking the baseline's accounting sites, which V1.6 deliberately does not touch either.",
+    "The meter's rendered output is confirmable on hardware only (ruling 4.3, inherited): the box layout, the 2 s VOICE-hold feel, the NO/page-key exits and the keys-while-up policy are hardware trial items. The key state machine, the heap walk and the draw-call counts are emulator-verified (see the V1.3 record). V1.6 ships sysmeter unchanged.",
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped (inherited from V1.3/V1.0): with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock). Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Everything from the second trig onward is stock-identical. V1.6 ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item (the B8 owner veto: the first-note behavior ships as-is).",
+    "ISR margin UNMEASURED (inherited): DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7). V1.6's delta against the hardware-confirmed V1.5 image adds the switchfix surface (the one jsr retarget + the 132 B hook + the copier growth); no ship claim covers ISR headroom until the hardware reading.",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path; V1.6's staged chain is the same R028 base.",
+    "Chunk-zone clobber proof is a hardware item (inherited): V1.6 places the same six extents V1.5 did (lfowaves 0x46780000, directjump 0x46790000, sysmeter 0x467a0000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; same blob shas -- the spec pins refuse any drift) plus switchfix 0x467F0000 (seven-extent copier table, 148 B). The emulator shows the zones intact through play (V1.0 record section 8.7) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump, inherited): the old pattern's arp stops at the jump -- documented actual behavior (V1.0 record section 8.7). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves' audible/visual behavior is hardware-only evidence (ruling 4.3): the emulator cannot audition the seven shapes' sound or the WTB1-3 wavetable content (the three default wavetables ship inside the blob; whether they sound as intended is a hearing trial). The upstream blob hardware-passed 2026-09-17 (dnfw lfo-waves/lfo-waves2) under dnfw's own placement; the FrankenDN2 placement (R028 base + our copier, the getShortName site adaptation, the six fill bakes) is HARDWARE-CONFIRMED 2026-12-31 (owner: 'everything is now ok with lfowaves' on the fixed image; the first flash of the original V1.5 rc was partial -- root-caused + fixed same day, protocol §4's Result). V1.6 ships lfowaves byte-identical to V1.5's (the carry-over test). The S4 disassembly finding (specs_v15/SOURCE.json) is static evidence for the power-on garbage-RAM contract only (TILE written before read; NOIS self-corrects; the scratch words are clrl'd) -- no stage-side zero-fill extent was needed.",
+    "USB audio is untested on the V1.x line through V1.6 (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally.",
+    "Parameter-table relocation guard gap (discovered + fixed 2026-12-31 -- the V1.5 first-flash root cause; inherited standing warning): R028's bootstrap relocates the LIVE parameter table at boot (122749 longwords, image 0x4033259c -> runtime 0x47a58000), so a mod editing a stock-VA parameter-table record silently lands on a dead copy -- the selector keeps reading the live table. The V1.5 conversion mirrors its three WAVE count edits onto the relocated source records (SOURCE.json relocated_table_adaptation). Upstream's paramtable.moved guard would have refused this parent; our S3 gate (official == parent at the six fill sites) cannot see a moved table. Every future parameter-table mod on the R028 base must check the bootstrap copy block first and mirror onto the relocated source records. switchfix edits no parameter-table record (its one edit is a code-site jsr), so the gap does not touch V1.6."
+  ],
+  "previous_candidate": "V1.5",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}
