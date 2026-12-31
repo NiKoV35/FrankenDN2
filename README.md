@@ -7,20 +7,24 @@ alongside the DN2's stock synth Machines, custom and selected community mods —
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
 
-**V1.5 is the current release and the default build target** — `python3
-build.py` (with your official OS files) builds it and gates it against
-`releases/v1.5.json`. V1.5 = V1.4 + **lfowaves** (dnfw's LFO-waves mod:
-seven new LFO waveforms + three default wavetables); everything in V1.4
-carries over byte-identical — see [What's in V1.5](#whats-in-v15).
-Hardware-confirmed 2026-12-31 (owner: "everything is now ok with
-lfowaves"); its owner-executed verification protocol is the
-[V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md).
+**V1.6 is the current rc — hardware confirmation pending**; V1.5 stays the
+default build target and the hardware-confirmed current release everywhere
+until the owner confirms V1.6. V1.6 = V1.5 + **switchfix** (the
+sample-to-native machine-switch display fix: parameters stay on screen after
+switching from a sample Machine to a native one — no page round trip needed);
+everything in V1.5 carries over byte-identical — see
+[What's in V1.6](#whats-in-v16). `python3 build.py --target V1.6` (with your
+official OS files) builds it and gates it against `releases/v1.6.json`; its
+owner-executed verification protocol is the
+[V1.6 hardware protocol](docs/releases/v1.6-hardware-protocol.md).
+V1.5 is hardware-confirmed 2026-12-31 (owner: "everything is now ok with
+lfowaves").
 
-## What's in V1.5
+## What's in V1.6
 
-V1.5 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
-R027/R028 stage output — plus ten mods: V1.4's nine carry over
-byte-identical and **lfowaves** is the only new surface.
+V1.6 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
+R027/R028 stage output — plus eleven mods: V1.5's ten carry over
+byte-identical and **switchfix** is the only new surface.
 
 | Feature / mod | What it does | Source |
 | --- | --- | --- |
@@ -42,6 +46,7 @@ byte-identical and **lfowaves** is the only new surface.
 | **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
 | **plockfix** | Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear). | FrankenDN2 original |
 | **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **switchfix** | The sample-to-native switch display fix: after switching from a sample-based Machine to a native one (e.g. ONESHOT → FM TONE), the parameter page stays on screen — before the fix it went blank and returned only after a page round trip (e.g. FILTR → SYN). Non-sample-to-native switches keep stock behavior exactly. | FrankenDN2 original · emulator-proven |
 
 The "byte-identical" placement carries the record's two documented deltas:
 the 168 B sanctioned parameter-table fill bakes and the one-byte getShortName
@@ -52,7 +57,7 @@ parameter table at boot (0x4033259c → 0x47a58000), so the stock-VA WAVE
 count records are dead copies on this base — the three 06→0d edits are
 mirrored onto the relocated source records (added after the owner's
 2026-12-31 hardware report: glyphs live, shape list ended at RAND).
-`releases/v1.5.json` and `port/mods/specs_v15/SOURCE.json` carry the detail.
+`releases/v1.6.json` and `port/mods/specs_v15/SOURCE.json` (loaded unchanged by V1.6) carry the detail.
 
 ## Releases
 
@@ -67,6 +72,7 @@ byte-for-byte against its committed manifest.
 | **V1.3** | [v1.3.json](releases/v1.3.json) | hardware-confirmed 2026-12-29 · superseded by V1.4 · preferred recovery medium |
 | **V1.4** | [v1.4.json](releases/v1.4.json) | hardware-confirmed 2026-12-30 · superseded by V1.5 · preferred recovery medium · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
 | **V1.5** | [v1.5.json](releases/v1.5.json) | **current release** · default `--target` · hardware-confirmed 2026-12-31 · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · [protocol](docs/releases/v1.5-hardware-protocol.md) |
+| **V1.6** | [v1.6.json](releases/v1.6.json) | **rc** · hardware confirmation pending · V1.5 + switchfix (the sample-to-native machine-switch display fix) · recovery medium: V1.5 · [protocol](docs/releases/v1.6-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
@@ -96,7 +102,7 @@ playable samples through Transfer after installation.
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
 [USB audio](#usb-audio-routing) · [Build](#build) ·
-[Release manifest](releases/v1.5.json)
+[Release manifest](releases/v1.6.json)
 
 ## First installation, step by step
 
