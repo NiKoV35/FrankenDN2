@@ -13,6 +13,10 @@ build.py` (with your official OS files) builds it and gates it against
 working"). Its owner-executed verification protocol is the [V1.4 hardware
 protocol](docs/releases/v1.4-hardware-protocol.md).
 
+**V1.5 (rc · hardware confirmation pending)** adds **lfowaves** — dnfw's
+LFO-waves mod — and is available behind `--target V1.5` (the default stays
+V1.4 until the owner's confirmation); see [What's in V1.5](#whats-in-v15).
+
 ## What's in V1.4
 
 V1.4 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
@@ -38,6 +42,20 @@ R027/R028 stage output — plus nine mods:
 | **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
 | **plockfix** | Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear). | FrankenDN2 original |
 
+## What's in V1.5
+
+V1.5 = V1.4 + **lfowaves**: everything in the V1.4 table above carries over
+byte-identical; the only new surface is the row below.
+
+| Feature / mod | What it does | Source |
+| --- | --- | --- |
+| **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier — the only new surface. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+
+Available as `--target V1.5`, gated against [releases/v1.5.json](releases/v1.5.json);
+V1.4 remains the default build target until the owner's hardware confirmation
+(the [V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md) covers
+the owner's flash).
+
 ## Releases
 
 The V1.x line is the current release series; every build is gated
@@ -50,6 +68,7 @@ byte-for-byte against its committed manifest.
 | **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
 | **V1.3** | [v1.3.json](releases/v1.3.json) | hardware-confirmed 2026-12-29 · superseded by V1.4 · preferred recovery medium |
 | **V1.4** | [v1.4.json](releases/v1.4.json) | **current release** · default `--target` · hardware-confirmed 2026-12-30 · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
+| **V1.5** | [v1.5.json](releases/v1.5.json) | rc · hardware confirmation pending · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · available as `--target V1.5` · [protocol](docs/releases/v1.5-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
