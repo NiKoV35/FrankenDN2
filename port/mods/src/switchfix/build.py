@@ -394,6 +394,7 @@ def main() -> None:
         'files': {
             'switchfix.json': {
                 'sha256': sha,
+                'blob_sha256': blob_sha,
                 'source': ('switchfix.s (hand-asmed m68k, one global '
                            f'{HOOK}) assembled with .toolchain/bin/'
                            'm68k-linux-gnu-as -mcpu=5475, linked '

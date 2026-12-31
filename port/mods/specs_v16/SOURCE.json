@@ -4,6 +4,7 @@
   "files": {
     "switchfix.json": {
       "sha256": "7447062942971b5ff0710bc877e1e866e13155f48bb41d518771ddef4d8fea2c",
+      "blob_sha256": "86f32511b32ffe9ba2436b731d353500b53678d7f3b95108fc780aa05cbae7bd",
       "source": "switchfix.s (hand-asmed m68k, one global switchfix_hook) assembled with .toolchain/bin/m68k-linux-gnu-as -mcpu=5475, linked -Ttext=0x467F0000 -e switchfix_hook; blob 132 B, dual-decoder round-trip verified (.toolchain 2.43.1 + PATH m68k-linux-gnu-objdump, m68k:cfv4e, contiguous coverage, no FPU, no .bss, entry == 0x467F0000); the edit retargets the parent's live graft jsr (4eb947acfd68) to the hook (4eb9467f0000); guards: site + tails vs the parent (a91fcb8d\u2026), trampoline/Fix B from plockfix.json guards x sampfix.json edits (three-way agreement)"
     }
   }
