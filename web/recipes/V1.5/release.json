@@ -13,11 +13,11 @@
     }
   },
   "outputs": {
-    "main_sha256": "c1375b79dca8545a630e9cc332b39911a319d5ffdc56e2314d70596ce72627e1",
-    "expanded_main_sha256": "9f2885e30ef88b29e076c614f21658e11a2ea84e619af0aa5bc1fa5faf4da369",
-    "runtime_sha256": "923b3d6dfad6fb7a17cfa4c1d9d238de93c186f656b4d2b7ec2477c15b6de5f7",
+    "main_sha256": "c5d9093e3f1859f3e0a7f52115103e661c92a9e85fc5c2d76b8baf9ceef65bb4",
+    "expanded_main_sha256": "3f6a6bd50de5d2f408b075edced1824c5959153580088d69322f897cfb7ed9be",
+    "runtime_sha256": "cba6321d8ec04c4bb5e3b7f5a26408d69e1c9a571c5a190ca3e7d2412595b043",
     "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
-    "sysex_sha256": "ac79e3c42b10536a52df5c486f03c18724fed1b9dc9f6613cbfb13402f982245",
+    "sysex_sha256": "86384f66c78a7eaeafe0c8e4c526bf11fb90e85843a50f29df4b9bb5d28e1c3e",
     "sysex_bytes": 2587680,
     "sysex_name": "V1.5.syx"
   }

@@ -54,8 +54,13 @@ byte-identical; the only new surface is the row below.
 The "byte-identical" placement carries the record's two documented deltas:
 the 168 B sanctioned parameter-table fill bakes and the one-byte getShortName
 replay adaptation (the bound immediate at blob offset 0xA7F, retargeted to
-the R028 parent's widened #368). `releases/v1.5.json` and
-`port/mods/specs_v15/SOURCE.json` carry the detail.
+the R028 parent's widened #368). On the image side the spec also carries
+three relocated-table count adaptations: R028's bootstrap relocates the live
+parameter table at boot (0x4033259c → 0x47a58000), so the stock-VA WAVE
+count records are dead copies on this base — the three 06→0d edits are
+mirrored onto the relocated source records (added after the owner's
+2026-12-31 hardware report: glyphs live, shape list ended at RAND).
+`releases/v1.5.json` and `port/mods/specs_v15/SOURCE.json` carry the detail.
 
 Available as `--target V1.5`, gated against [releases/v1.5.json](releases/v1.5.json);
 V1.4 remains the default build target until the owner's hardware confirmation

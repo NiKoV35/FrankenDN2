@@ -4,7 +4,7 @@
   "dnfw_repo": "~/IA/repos/dnfw",
   "files": {
     "lfowaves.json": {
-      "sha256": "f6edc2c39aa3897a58fdef706d8a4adf9e586acdf09acc8cc1373ed31caedf44",
+      "sha256": "c777cf53e2b51e731e75083c2821be7d5d3426683d5dee921ce69fb1c56957e9",
       "source": "src/dnfw/mods/lfowaves_code.json @ 3e0a73f931d70447a13f8d573213a7d2d0f2f012 via the deterministic conversion port/mods/src/lfowaves/convert_lfowaves.py"
     }
   },
@@ -81,6 +81,16 @@
     "upstream_stock_hex": "202f00080c8000000141",
     "blob_replay_va": "0x46780a76",
     "reason": "the R028 parent (not stock section 3) widened getShortName's bound immediate #321 -> #368 as part of its name-table relocation (0x401F7F94 -> 0x47A58000; the same 41->70 pattern appears at 0x400174DB/0x400365D5). The upstream blob's replay copies the stock #321 sequence: placed unpatched, the hook would silently revert the widening for ids 322..368 on the hooked path (names -> default). The conversion retargets the site edit's stock/guard to the parent's bytes and patches the replay in place (1 B, same length) so the hook reproduces the parent's current instructions -- upstream's own docstring sanctions editing the replayed copy for bound-widening mods; same site-adaptive category as the fill bakes (design \u00a72). The hook dispatch {81,91,101,327} -> label path is bound-agnostic; the blob's only absolute stock reference is the replay jmp 0x400372E4 (valid on the parent)."
+  },
+  "relocated_table_adaptation": {
+    "reason": "R028 relocated the LIVE parameter table: its bootstrap.S copies 122749 longwords from image 0x4033259c to runtime 0x47a58000, so the stock-VA records (accessor base 0x401F7F94) are dead copies on this base. The three WAVE count fields (stock 06 -> 0d = 13 shapes; records at 0x401f9226/0x401f947e/0x401f96d6) must also land on the relocated source records, or the selector reads the live table's 6 and the shape list stops at RAND -- the owner's hardware report of 2026-12-31 (glyphs rendered, list ended at RAND; the blob's glyph renderer was proven live by probe and by the owner's shot). Mapping verified against bootstrap.S for all three records: relocated = 0x4033259c + (stock - 0x401F7F94); the parent byte at each relocated site is checked before the edit is emitted. Upstream's paramtable.moved guard would have refused this parent outright; the S3 fill-site gate cannot see a moved table (the dead stock-VA copies match byte-for-byte).",
+    "boot_source_va": "0x4033259c",
+    "stock_table_base": "0x401f7f94",
+    "record_sites": [
+      "0x401f9226",
+      "0x401f947e",
+      "0x401f96d6"
+    ]
   },
   "verification": {
     "S1_edit_sites": "clean -- 26/26 stock edits' bytes == R028 parent; the getShortName site pinned on both sides and retargeted (getshortname_adaptation)",

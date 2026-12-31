@@ -163,6 +163,24 @@
       "stock": "06",
       "new": "0d",
       "what": "dnfw lfowaves edit @ 0x401f96d6 (1 B) -- placed byte-identical (Approach A)"
+    },
+    {
+      "va": 1077098542,
+      "stock": "06",
+      "new": "0d",
+      "what": "R028 relocated-table adaptation @ 0x4033382e -- the LIVE parameter-table record (R028 bootstrap copies 0x4033259c -> 0x47a58000); mirrors the stock-VA WAVE count edit @ 0x401f9226 so the live table widens 6 -> 13 shapes (owner hardware report 2026-12-31)"
+    },
+    {
+      "va": 1077099142,
+      "stock": "06",
+      "new": "0d",
+      "what": "R028 relocated-table adaptation @ 0x40333a86 -- the LIVE parameter-table record (R028 bootstrap copies 0x4033259c -> 0x47a58000); mirrors the stock-VA WAVE count edit @ 0x401f947e so the live table widens 6 -> 13 shapes (owner hardware report 2026-12-31)"
+    },
+    {
+      "va": 1077099742,
+      "stock": "06",
+      "new": "0d",
+      "what": "R028 relocated-table adaptation @ 0x40333cde -- the LIVE parameter-table record (R028 bootstrap copies 0x4033259c -> 0x47a58000); mirrors the stock-VA WAVE count edit @ 0x401f96d6 so the live table widens 6 -> 13 shapes (owner hardware report 2026-12-31)"
     }
   ],
   "guards": [

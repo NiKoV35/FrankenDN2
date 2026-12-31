@@ -113,6 +113,22 @@ WHAT_SITE = (WHAT_TEMPLATE
                'bytes (cmpi.l #368 vs stock #321) and the blob\'s replay '
                'patched to match (1 B) -- see SOURCE.json')
 
+# R028 relocated the LIVE parameter table: its bootstrap.S copies 122749
+# longwords from image 0x4033259c to runtime 0x47a58000, so the stock-VA
+# records (accessor base 0x401F7F94) are dead copies on this base. The three
+# WAVE count fields must also land on the relocated source records, or the
+# selector reads the live table's 6 and the shape list stops at RAND (owner
+# hardware report 2026-12-31). Mapping verified against bootstrap.S for all
+# three records: relocated = 0x4033259c + (stock - 0x401F7F94).
+R028_BOOT_SRC = 0x4033259C
+R028_STOCK_TABLE_BASE = 0x401F7F94
+TABLE_RECORD_SITES = (0x401F9226, 0x401F947E, 0x401F96D6)
+WHAT_RELOCATED = ('R028 relocated-table adaptation @ 0x{va:08x} -- the LIVE '
+                  'parameter-table record (R028 bootstrap copies 0x4033259c '
+                  '-> 0x47a58000); mirrors the stock-VA WAVE count edit @ '
+                  '0x{stock_va:08x} so the live table widens 6 -> 13 shapes '
+                  '(owner hardware report 2026-12-31)')
+
 # --- S4 finding (state-init contract), from disassembling the baked blob ----
 # (objdump -D -b binary -m m68k:cfv4e --adjust-vma=0x46780000; recorded here
 # as a script constant so SOURCE.json carries the evidence without re-running
@@ -455,6 +471,21 @@ def main(argv: list[str] | None = None) -> int:
                           'new': e['new'].lower(),
                           'what': template.format(va=e['va'],
                                                    n=len(e['new']) // 2)})
+    # 7b. The relocated-table adaptation: the stock-VA record edits are dead
+    #    copies on the R028 base (the live table was relocated at boot); emit
+    #    matching edits at the relocated source records, parent-checked.
+    for e in kept:
+        if e['va'] not in TABLE_RECORD_SITES:
+            continue
+        rva = R028_BOOT_SRC + (e['va'] - R028_STOCK_TABLE_BASE)
+        at = rva - BASE
+        if parent[at:at + 1].hex() != e['stock'].lower():
+            raise ValueError(f'relocated-table adaptation: parent byte at '
+                             f'{rva:#x} is not the stock record byte')
+        edits_out.append({'va': rva, 'stock': e['stock'].lower(),
+                          'new': e['new'].lower(),
+                          'what': WHAT_RELOCATED.format(va=rva,
+                                                       stock_va=e['va'])})
     guards = [{'va': f['from_va'],
                'bytes': official[f['from_va'] - BASE:
                                  f['from_va'] - BASE + FILL_BYTES_PER * f['count']].hex()}
@@ -548,6 +579,31 @@ def main(argv: list[str] | None = None) -> int:
                        "{81,91,101,327} -> label path is bound-agnostic; "
                        "the blob's only absolute stock reference is the "
                        "replay jmp 0x400372E4 (valid on the parent)."),
+        },
+        'relocated_table_adaptation': {
+            'reason': ("R028 relocated the LIVE parameter table: its "
+                       "bootstrap.S copies 122749 longwords from image "
+                       "0x4033259c to runtime 0x47a58000, so the stock-VA "
+                       "records (accessor base 0x401F7F94) are dead copies "
+                       "on this base. The three WAVE count fields (stock "
+                       "06 -> 0d = 13 shapes; records at "
+                       "0x401f9226/0x401f947e/0x401f96d6) must also land on "
+                       "the relocated source records, or the selector reads "
+                       "the live table's 6 and the shape list stops at RAND "
+                       "-- the owner's hardware report of 2026-12-31 (glyphs "
+                       "rendered, list ended at RAND; the blob's glyph "
+                       "renderer was proven live by probe and by the "
+                       "owner's shot). Mapping verified against bootstrap.S "
+                       "for all three records: relocated = 0x4033259c + "
+                       "(stock - 0x401F7F94); the parent byte at each "
+                       "relocated site is checked before the edit is emitted. "
+                       "Upstream's paramtable.moved guard would have refused "
+                       "this parent outright; the S3 fill-site gate cannot "
+                       "see a moved table (the dead stock-VA copies match "
+                       "byte-for-byte)."),
+            'boot_source_va': f'0x{R028_BOOT_SRC:08x}',
+            'stock_table_base': f'0x{R028_STOCK_TABLE_BASE:08x}',
+            'record_sites': [f'0x{v:08x}' for v in TABLE_RECORD_SITES],
         },
         'verification': {
             'S1_edit_sites': (f'clean -- {len(kept) - 1}/{len(kept) - 1} stock edits\' bytes == '

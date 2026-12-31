@@ -132,7 +132,10 @@ class LfowavesSpec(unittest.TestCase):
         self.assertEqual(spec['code']['va'], RUNTIME_VA)
         blob = bytes.fromhex(spec['code']['blob'])
         self.assertEqual(len(blob), 2740)
-        self.assertEqual(len(spec['edits']), 27)
+        # 27 kept upstream edits + 3 relocated-table adaptations (the R028
+        # base's live parameter table was relocated at boot; the WAVE count
+        # edits must mirror onto the relocated source records).
+        self.assertEqual(len(spec['edits']), 30)
         self.assertEqual(spec['code']['labels'],
                          ['STPS', 'WDTH', 'TYPE', 'SLOP', 'POS', 'POS', 'POS'])
         # The state extents (informational; the stage ignores unknown keys).
@@ -170,17 +173,31 @@ class LfowavesSpec(unittest.TestCase):
 
     def test_lfowaves_what_fields(self):
         # 26 edits carry the deterministic template; the getShortName site
-        # carries the adaptation note.
+        # carries the adaptation note; the 3 relocated-table adaptations
+        # (the R028 base's live table) carry their own note.
         site_what = [e['what'] for e in SPEC['edits']
                      if e['va'] == SHORT_NAME]
         others = [e['what'] for e in SPEC['edits'] if e['va'] != SHORT_NAME]
         self.assertEqual(len(site_what), 1)
-        self.assertEqual(len(others), 26)
+        self.assertEqual(len(others), 29)
         self.assertIn('retargeted', site_what[0])
-        for what in others:
-            self.assertTrue(what.startswith('dnfw lfowaves edit @ 0x'))
-            self.assertIn('placed byte-identical (Approach A)', what)
-            self.assertNotIn('retargeted', what)
+        boot_src, stock_base = 0x4033259C, 0x401F7F94
+        relocated_vas = {boot_src + (v - stock_base)
+                         for v in (0x401F9226, 0x401F947E, 0x401F96D6)}
+        templates = [e for e in SPEC['edits']
+                     if e['va'] != SHORT_NAME and e['va'] not in relocated_vas]
+        relocated = [e for e in SPEC['edits'] if e['va'] in relocated_vas]
+        self.assertEqual(len(templates), 26)
+        self.assertEqual(len(relocated), 3)
+        for edit in templates:
+            self.assertTrue(edit['what'].startswith('dnfw lfowaves edit @ 0x'))
+            self.assertIn('placed byte-identical (Approach A)', edit['what'])
+            self.assertNotIn('retargeted', edit['what'])
+        for edit in relocated:
+            self.assertIn('relocated-table adaptation', edit['what'])
+            self.assertIn('LIVE', edit['what'])
+            self.assertIn(f'0x{edit["va"]:08x}', edit['what'])
+            self.assertNotIn('retargeted', edit['what'])
 
     def test_lfowaves_getshortname_site(self):
         site = next(e for e in SPEC['edits'] if e['va'] == SHORT_NAME)
@@ -259,6 +276,26 @@ class LfowavesSource(unittest.TestCase):
         site = next(e for e in SPEC['edits'] if e['va'] == SHORT_NAME)
         self.assertEqual(site_guard, site['stock'])
         self.assertEqual(len(bytes.fromhex(site_guard)), SHORT_NAME_DISPLACED)
+
+    def test_lfowaves_relocated_live_table_edits(self):
+        # R028 relocated the LIVE parameter table: its bootstrap copies 122749
+        # longwords from image 0x4033259c to runtime 0x47a58000, so the
+        # stock-VA records (table at 0x401f7fc8, accessor base 0x401F7F94) are
+        # dead copies on this base. The WAVE count edits (stock 06 -> 0d = 13
+        # shapes) must ALSO land on the relocated source records, or the
+        # selector reads the live table's 6 and stops at RAND -- the owner's
+        # hardware report of 2026-12-31 (glyphs rendered, list ended at RAND).
+        # Mapping verified against r028 bootstrap.S for all three records:
+        #   relocated_va = 0x4033259c + (stock_va - 0x401F7F94)
+        boot_src, stock_base = 0x4033259C, 0x401F7F94
+        by_va = {e['va']: e for e in SPEC['edits']}
+        for stock_va in (0x401F9226, 0x401F947E, 0x401F96D6):
+            self.assertEqual((by_va[stock_va]['stock'], by_va[stock_va]['new']),
+                             ('06', '0d'), hex(stock_va))
+            relocated_va = boot_src + (stock_va - stock_base)
+            self.assertIn(relocated_va, by_va, hex(relocated_va))
+            self.assertEqual((by_va[relocated_va]['stock'],
+                              by_va[relocated_va]['new']), ('06', '0d'))
 
 
 if __name__ == '__main__':
