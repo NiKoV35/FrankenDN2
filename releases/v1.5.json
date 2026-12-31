@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "inputs": {
+    "dn2": {
+      "description": "Official Digitone II OS 1.11 SysEx",
+      "bytes": 2389280,
+      "sha256": "2af43e65e3d8390b41c9f66222620f8cce027d73ed87db00c80b440f628472e0"
+    },
+    "dt2": {
+      "description": "Official Digitakt II OS 1.16 SysEx",
+      "bytes": 1880864,
+      "sha256": "278541e466edcd77d6b3e018a91fb90185932d3c7de224dd3e68294dddf3a9ec"
+    }
+  },
+  "machines": [
+    "ONESHOT",
+    "WERP",
+    "STRETCH",
+    "REPITCH",
+    "GRID",
+    "SLICE"
+  ],
+  "usb": {
+    "capture_channels": 42,
+    "return_channels": 2,
+    "sample_rate": 48000,
+    "valid_bits": 24,
+    "stereo_pairs": [
+      "MAIN",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T15",
+      "T16",
+      "DELAY",
+      "REVERB",
+      "CHORUS",
+      "INPUT"
+    ]
+  },
+  "build": "V1.5",
+  "status": "rc",
+  "date": "2026-12-30",
+  "stable_baseline": "R028",
+  "previous_stable": "V1.4",
+  "outputs": {
+    "main_sha256": "c1375b79dca8545a630e9cc332b39911a319d5ffdc56e2314d70596ce72627e1",
+    "expanded_main_sha256": "9f2885e30ef88b29e076c614f21658e11a2ea84e619af0aa5bc1fa5faf4da369",
+    "runtime_sha256": "923b3d6dfad6fb7a17cfa4c1d9d238de93c186f656b4d2b7ec2477c15b6de5f7",
+    "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
+    "sysex_sha256": "ac79e3c42b10536a52df5c486f03c18724fed1b9dc9f6613cbfb13402f982245",
+    "sysex_bytes": 2587680,
+    "sysex_name": "V1.5.syx"
+  },
+  "changes": [
+    "V1.5 = V1.4 + lfowaves -- the dnfw LFO-waves mod: seven new LFO waveforms after RAND (STEP, PULS, NOIS, TRAP + three swappable wavetables WTB1-3, whose default content ships inside the blob), waveform-derived glyphs, and the renamed SPH controls (STPS/WDTH/TYPE/SLOP/POS -- three POS knobs for the wavetables). APPROACH A: the upstream hardware-passed blob (2,740 B, runtime VA 0x46780000, passed 2026-09-17 as dnfw's lfo-waves/lfo-waves2) is placed byte-identical -- the complete blob resolves to sha256 042c27ca... and lands verbatim at its placed src VA (0x403aa460 = copier+160), with dst 0x46780000 pinned in the image via the copier's extent-table entry 0. 27 of the 33 upstream edits are kept; the 46 B copy stub (0x402CF52C) and the start-up hook are dropped and replaced by our platform's copier/loader chain (the conversion record -- the kept/dropped edit lists, the S1-S5 step-0 results, the getShortName site adaptation, the resolved blob sha -- is specs_v15/SOURCE.json). SIX EXTENTS: the copier reservation is version-scoped to 160 B for V1.5 (136 B used); V1.0-V1.4 keep 128 B and their chunk src_vas -- and every committed gate hash -- are provably untouched (the scoping tests + the same-session V1.4 build). NO DSP-SIDE WORK: section 7 = R028's ae315fc0... unchanged. The six parameter-table fills (count 7 x 8 B each; from_va 0x401D3574/0x401FD5C0/0x4020B2EC/0x4020B308/0x4020B324/0x4020B340; blob offsets 1092/1148/1204/1260/1316/1372) are baked at conversion from the PRISTINE official OS 1.11 and gate-verified equal to the R028 parent at every fill site (S3: official == parent, all six regions clean). GETSHORTNAME SITE ADAPTATION (the only kept edit site the R028 parent had touched): the parent widened the bound immediate #321->#368 at 0x400372DA (name table relocated 0x401F7F94->0x47A58000); the site edit's stock+guard are pinned to the parent bytes and the blob's replay (exactly once @0x46780A76 = blob offset 0xA76, verified) carries the patched bound immediate -- 1 byte at blob offset 0xA7F, same length -- so it reproduces the parent's current instructions; the pins refuse any other site drift, and behavior is preserved either way (the S1 pin refuses stock-sequence drift). NOIS/TILE power-on contract (S4, disassembly recorded in SOURCE.json): TILE 0x46750000/784 B is written tile-by-tile before the UI reads it; the NOIS state area 0x46740000/8192 B self-corrects garbage (bounds checks vs -32/31, immediate clean write-back -- at worst one wrong noise sample on the first call); the two scratch words 0x46741FF8/FFC are clrl'd on every render. No stage-side zero-fill extent was needed. TRACEABILITY: the V1.5 expanded image differs from the hardware-confirmed V1.4 expanded image by exactly the lfowaves surface -- the stamp byte ('4'->'5' at 0x4037FFAB), the 27 lfowaves edit sites, the 136 B six-extent copier (vs 124 B five-extent) + the bootstrap jmp retarget, the re-laid chunk-append region (the same five carried blobs at new src VAs after copier+160 -- lfowaves 0x403aa460, directjump 0x403aaf14, sysmeter 0x403ab3c0, lfolength 0x403abf78, midiarp 0x403ac07c, reloadconfirm 0x403ac2cc; their dst VAs 0x46790000/0x467a0000/0x467b0000/0x467d0000/0x467e0000 unchanged), and the new 2,740 B blob region; everything else byte-identical (the same-session carry-over test proves the nine carried mods' code and edits unchanged -- the spec pins refuse any drift). Stamp b'V1.5' = 56312e35 @0x4037ffa8.",
+    {
+      "id": "lfowaves",
+      "summary": "The dnfw LFO-waves mod -- seven new LFO waveforms after RAND (STEP, PULS, NOIS, TRAP + three swappable wavetables WTB1-3, whose default content ships inside the blob), waveform-derived glyphs, and the renamed SPH controls (STPS/WDTH/TYPE/SLOP/POS; three POS knobs for the wavetables). Approach A: the upstream hardware-passed blob is placed byte-identical (2,740 B -> runtime VA 0x46780000); 27 of the 33 upstream edits kept -- the 46 B copy stub (0x402CF52C) + the start-up hook replaced by our platform's copier/loader chain (recorded in specs_v15/SOURCE.json); six extents, the copier reservation version-scoped to 160 B (V1.0-V1.4 provably untouched); no DSP-side work -- section 7 = R028's ae315fc0... unchanged; the six parameter-table fills baked at conversion from the pristine official OS 1.11 and gate-verified equal to the R028 parent at every site (S3).",
+      "emulator_status": "Software gates (2026-12-30): tests/test_v15_specs.py (14 tests: the upstream sha pins -- lfowaves_code.json c907312e... @3e0a73f, resolved blob 042c27ca..., 33 edits / 27 kept / 6 dropped, the six fills, the WTB1-3 tables at blob offsets 77/301/525, the NOIS/TILE areas, STUB/SHORT_NAME, the filtering constants; the guard==baked-fill-range invariants), tests/test_v15_stage.py (16 tests, real R028 parent: the 10-mod order with lfowaves last, the six-extent dst-ascending chunk map with lfowaves first at 0x46780000, the copier+160 reservation chain + recompute under max_bytes, the 136 B copier with 223c+BE(6) at +0x0C and the default-128 refusal, every edit landed with the three pinned supersessions, the blob verbatim at src + the copier extent-table entry 0 (src, 0x46780000, 2740), stamp uniqueness (b'V1.5', 56312e35, no older markers), determinism, the flipped-guard refusal, and the V1.4 carry-over invariants (same-session V1.4 build: mods_applied[:9] equal, the v14 chunks at copier+128, Fix B/tails/trampoline intact in the V1.5 image)), tests/test_v15_build.py (guards + wiring; the default --target stays V1.4). Full suite at the manifest commit: 374 passed + 93 subtests + the named provenance-drift gate (see validation.offline_checked). Emulator runtime evidence: appended at the delivery verification pass (the EMULATORONLY twin boot gate + the lfowaves boot/no-fault checks); the shapes' audible/visual behavior and the WTB content are hardware-only (ruling 4.3).",
+      "hardware_status": "upstream hardware-passed 2026-09-17 (dnfw `lfo-waves`/`lfo-waves2`); the FrankenDN2 placement (R028 base + ten mods + our copier's sixth extent) is new — hardware confirmation pending"
+    }
+  ],
+  "validation": {
+    "hardware_confirmed": [
+      "V1.5 itself (V1.5.syx, ac79e3c4...): RC -- NOT yet hardware-confirmed; delivered 2026-12-30 for the owner's flash per docs/releases/v1.5-hardware-protocol.md. The default --target stays V1.4 until the owner's confirmation (the switch is its own commit, the cdc99e1 pattern). The new surface is the lfowaves placement (R028 base + ten mods + our copier's sixth extent); the upstream blob itself hardware-passed 2026-09-17 (dnfw lfo-waves/lfo-waves2) under dnfw's own placement, not ours.",
+      "Inherited confirmations (carry over unchanged from V1.4): V1.4 blanket 2026-12-30 ('everything is working'); V1.3 blanket 2026-12-29 ('Flash is confirmed on hardware and working fine'); V1.2 blanket 2026-12-28 ('flashed and OK'); V1.1d 2026-12-28 (sampfix Fix A + Fix B + the counterbook); V1.1a blanket 2026-12-19 (the four carried vendored mods directjump/midiarp/reloadconfirm/lfolength + groupsep/uileds, byte-identical since). V1.5's delta against the hardware-confirmed V1.4 image is exactly the lfowaves surface (the stamp byte, the 27 lfowaves edits, the 136 B six-extent copier + bootstrap jmp retarget, the re-laid chunk-append region -- the same five carried blobs at new src VAs, dst VAs unchanged) + the 2,740 B blob; the nine carried mods' code and dst VAs are byte-identical (the same-session carry-over test), so everything V1.4 was confirmed for carries over by construction, minus the new lfowaves surface."
+    ],
+    "offline_checked": [
+      "V1.5 spec chain: specs.SPECS_V12 (the four vendored mods, pins unchanged in port/mods/specs/SOURCE.json) + specs_v11.SPECS_V11 (groupsep/uileds/sampfix, pins unchanged) + specs_v13.SPECS_V13 (sysmeter, pin unchanged) + specs_v14.SPECS_V14 (plockfix, pin unchanged) + specs_v15.SPECS_V15 (lfowaves, pinned in specs_v15/SOURCE.json: the upstream lfowaves_code.json sha c907312e... @3e0a73f, the resolved blob 042c27ca..., every structural fact re-verified at generation; the conversion's bake gate refused any official != parent drift at the six fill sites, and the S1 site pins refuse any edit-site drift at stage time). The stage's --v1.5 path refuses --mods/--proof-zone and is mutually exclusive with --v1.1/--v1.2/--v1.3/--v1.4; the v10/v11/v12/v13/v14 paths are untouched (V1.0-V1.4 reproducibility preserved -- the same-session V1.4 build test).",
+      "Placement: six extents, dst-ascending chunk map with lfowaves first at 0x46780000 (then directjump 0x46790000, sysmeter 0x467a0000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000 -- the five carried dst VAs unchanged from V1.4's); the 136 B six-extent copier at the parent image end 0x403aa3c0 with the version-scoped 160 B reservation (V1.0-V1.4 keep 128 B -- their chunk src_vas and every committed gate hash provably untouched), the first V1.5 chunk src 0x403aa460 (= copier+160), and the bootstrap jmp retarget (ruling B2) are receipt-verified and test-asserted (tests/test_v15_stage.py).",
+      "Approach A byte-identity: the complete 2,740 B upstream blob (sha 042c27ca...) lands verbatim at its placed src VA; dst 0x46780000 is pinned in the image via the copier's extent-table entry 0 (src, 0x46780000, 2740); the six parameter-table fills are baked from the pristine official OS 1.11 at conversion and gate-verified equal to the R028 parent at every site (S3); the blob's replay of the widened getShortName site (exactly once @0x46780A76, verified) carries the patched bound immediate (1 byte at blob offset 0xA7F, same length) reproducing the parent's current instructions; the pins refuse any site drift.",
+      "DSP provenance: V1.5 ships the R028 chain's DSP ae315fc0... (= releases/r028.json outputs.dsp_sha256); V1.5 has no DSP-side work.",
+      "Clean reproducibility gate: python3 build.py --target V1.5 reproduces V1.5's delivered syx byte-identically (ac79e3c4...) from committed sources + the two official OS files -- no donor, no sample bank -- and verifies every output against this manifest; 'Exact V1.5 verified' (A5/B11 discipline: image hashes + receipt top-level fields, never the receipt file hash).",
+      "Full test suite on the V1.5 tree: 374 passed + 93 subtests + 1 failed at the manifest commit -- the sole failure is the named provenance-drift gate (tools/test_build_site.py::StageLayoutTests::test_stages_all_releases: the V1.0-V1.4 browser recipes pin the pre-V1.5 copier.py / build_dn2_v1_mods.py shas); inherent to the plan's ordering, ledgered during execution, and repaired by the emitter run (which also emits the V1.5 recipes -- the emitter self-verifies against the frozen manifests, so every operation, identity, placement and reconstructed image reproduces byte-identically; the diff is the provenance sha256 values only; R027's recipe stays byte-identical, zero refs to either edited script). Final delivery counts, the V1.5 node-gate lists and the re-emission state are recorded at the delivery verification pass.",
+      "Emulator checks (pinned digikit 6f812e994, -I): appended at the delivery verification pass -- the EMULATORONLY twin (the canonical two-patch recipe @0x2DF800/0x2DF88C -- NEVER flashed) boot gate + the V1.5 image's boot/no-fault signature; the delivered image verified free of both patch bytes; the packaging roundtrip (the delivered syx extracts to section 3 == the staged bytes (c1375b79...) and section 7 == ae315fc0...). The seven shapes' audible/visual behavior and the WTB1-3 content are hardware-only evidence (ruling 4.3 -- the emulator cannot audition them); the S4 static contract (SOURCE.json) is the static evidence for the power-on garbage-RAM question."
+    ]
+  },
+  "source_reproduction": {
+    "verified_on": "2026-12-31",
+    "exact_main_dsp_and_sysex": true,
+    "private_sample_bank_required": false,
+    "browser_backend_verified": false,
+    "notes": "The CLI build (`python3 build.py --target V1.5`) reproduces V1.5's exact staged MAIN, expanded MAIN, runtime, DSP and SysEx from the two official OS files -- no donor extraction and no sample bank: port/mods/build_v15.py chains the gate-configured R028 build (official inputs) into the V1.5 mod-layer stage (port/mods/build_dn2_v1_mods.py --v1.5: the V1.4 nine mods plus specs_v15 lfowaves -- the dnfw LFO-waves mod, Approach A byte-identity), packages section 3 + R028's section 7 with the container tool, and verifies every output against this manifest. lfowaves rides as the complete 2,740 B upstream blob (sha-gated: specs_v15/SOURCE.json pins the upstream lfowaves_code.json c907312e... @3e0a73f and the resolved blob 042c27ca...); the copier reservation is version-scoped (160 B for V1.5, 128 B for V1.0-V1.4), so the V1.0-V1.4 targets stay reproducible with their committed chunk src_vas untouched (releases/v1.0.json / v1.1d.json / v1.2.json / v1.3.json / v1.4.json + their spec sets untouched; the browser recipes were re-emitted for the stage-script + copier-script provenance pins, every other byte identical -- operations, identities, placements and reconstructed images). The default --target stays V1.4 until V1.5's hardware confirmation (the switch is its own commit, the cdc99e1 pattern); V1.0-V1.4 remain reproducible via explicit --target. Receipt note: receipts record their build-work directory paths, so a receipt's file hash depends on where it was built; image bytes are the stable identity (A5/B11: the gate compares image hashes + receipt top-level fields, never the receipt file hash). The in-browser recipe reproduces V1.5 (emitted by tools/build_recipes.py, sha-gated against this manifest by the reference reconstruct) and joins V1.4 in the site dropdown per the owner's 2026-12-30 website directive; V1.0-V1.3 recipes stay committed and staged but are not selectable, and R027 remains the legacy target."
+  },
+  "sample_storage_setup": {
+    "automatic_format": false,
+    "explicit_confirmation": true,
+    "requires_restart_after_format": true,
+    "erases_existing_samples": true,
+    "existing_working_storage_needs_format": false
+  },
+  "known_issues": [
+    "Inherited (the V1.4 record, hardware-confirmed 2026-12-30, owner: 'everything is working'): the p-lock fix's evidence is hardware-only by nature and stays so (ruling 4.3) -- the emulator cannot make parameter locks (no sequencer lock recording) and its panel input never registers the held-trig state the defer jobs need (probed 2026-12-30: the held bitmap 0x445A1E30 never sets and the held-trig turn thunk 0x40037CB6 never fires), so neither the escape nor the revert is observable there. V1.5 ships plockfix + sampfix byte-identical to V1.4's (the carry-over test); the V1.4 hardware confirmation is the evidence. The emulator gate covers boot + UI + no-fault only.",
+    "Inherited (the V1.4 record): the sampfix fresh-load SAMP symptom did NOT return on V1.4 hardware -- the documented two-root-cause risk did not realise (owner's blanket confirmation 2026-12-30). For the record: sampfix's original symptom (fresh boot -> new project -> load sample-based Machine -> the first D-encoder turn on SAMP scrolls the sample list instead of opening the context layer; a page round-trip heals it) had two root causes -- Fix A (the busy byte, REVERTED in V1.4) and Fix B (graft registration, retained, byte-identical + guard-verified); V1.1d was hardware-confirmed as the bundle and Fix A was never validated alone, so the risk was documented at delivery. The V1.4a targeted busy-heal fallback was not needed; the analysis stays on record for any future release that touches the busy-byte path. V1.5 ships both fixes unchanged.",
+    "The sysmeter's CPU row shows '--' under the emulator and is a hardware-trial item (inherited from V1.3): DTCN0 (0xFC07000C, DMA timer 0's counter) reads 0 in the pinned emulator, so every DTCN0-derived counter stays 0 there. switches/FRAMES do advance under the emulator, so the hook machinery is live; only the tick source is emulator-dead. V1.5 ships sysmeter unchanged.",
+    "Two documented CPU-figure biases (inherited from V1.3; owner trial list): (1) the baseline's ISR correction is 'ISR time while the idle task is current' (idle2 @0x402CF8A0) rather than dn2-wishes' interval-flag-gated isr_in_idle; (2) the baseline credits no time to the prio-2 file worker, so LOAD/SAVE/INIT-NEW time reads as load. Neither is fixable without re-hooking the baseline's accounting sites, which V1.5 deliberately does not touch either.",
+    "The meter's rendered output is confirmable on hardware only (ruling 4.3, inherited): the box layout, the 2 s VOICE-hold feel, the NO/page-key exits and the keys-while-up policy are hardware trial items. The key state machine, the heap walk and the draw-call counts are emulator-verified (see the V1.3 record). V1.5 ships sysmeter unchanged.",
+    "Suite FAIL on midi/longmidi (build side) - the headline caveat, never silently shipped (inherited from V1.3/V1.0): with midiarp loaded, the first note of a MIDI track reaches the MIDI output at trigger time (one extra MIDI note-on at step 0 vs stock). Root-caused and measured in the V1.0 record section 8.4.1; ruled an upstream dnfw issue candidate. Everything from the second trig onward is stock-identical. V1.5 ships midiarp unchanged; whether the first-note behavior is desirable on the unit is a hardware trial item (the B8 owner veto: the first-note behavior ships as-is).",
+    "ISR margin UNMEASURED (inherited): DTCN2 reads 0 in the emulator, so the midiarp hook's ISR-time measurement is deferred to hardware (V1.0 record section 8.6, ruling A7). V1.5's delta against the hardware-confirmed V1.4 image adds the lfowaves surface (27 edits + the blob); no ship claim covers ISR headroom until the hardware reading.",
+    "The staged image's wrapper->DEPACK runtime path is unexercised in the emulator (ruling B6, inherited); it is a hardware Flash-1 trial item. The hardware-verified R028 staged chain shares that path; V1.5's staged chain is the same R028 base.",
+    "Chunk-zone clobber proof is a hardware item (inherited): V1.5 places the same five extents V1.4 did (directjump 0x46790000, sysmeter 0x467a0000, lfolength 0x467b0000, midiarp 0x467d0000, reloadconfirm 0x467e0000; same blob shas -- the spec pins refuse any drift) plus lfowaves 0x46780000 (six-extent copier table, 136 B). The emulator shows the zones intact through play (V1.0 record section 8.7) and the appended-region freedom is inferred, not statically proven.",
+    "Known limitation (directjump+midiarp across a jump, inherited): the old pattern's arp stops at the jump -- documented actual behavior (V1.0 record section 8.7). The new pattern's first note sounds via midiarp's MIDI route; whether that matches the unit is a hardware trial item.",
+    "emu_midiarp_layered.py deferred with three recorded blockers (V1.0 record section 8.5.3; inherited); mitigating coverage listed there; dnfw's own recorded evidence stands on the evidence machine.",
+    "lfowaves' audible/visual behavior is hardware-only evidence (ruling 4.3): the emulator cannot audition the seven shapes' sound or the WTB1-3 wavetable content (the three default wavetables ship inside the blob; whether they sound as intended is a hearing trial). The upstream blob hardware-passed 2026-09-17 (dnfw lfo-waves/lfo-waves2) under dnfw's own placement; the FrankenDN2 placement (R028 base + ten mods + our copier's sixth extent, the getShortName site adaptation, the six fill bakes) is new -- hardware confirmation pending. The S4 disassembly finding (specs_v15/SOURCE.json) is static evidence for the power-on garbage-RAM contract only (TILE written before read; NOIS self-corrects; the scratch words are clrl'd) -- no stage-side zero-fill extent was needed.",
+    "USB audio is untested on the V1.x line through V1.5 (inherited from R028/R027/V1.0). If you depend on USB audio, keep R012 until confirmed.",
+    "Transfer can stop on the stock 'SUCCESS! REBOOTING' screen after installing (inherited). Switch the DN2 off and on; it then boots normally."
+  ],
+  "previous_candidate": "V1.4",
+  "incorporated_local_revisions": [
+    "R015",
+    "R016",
+    "R017",
+    "R018",
+    "R019",
+    "R020",
+    "R021",
+    "R022",
+    "R023",
+    "R024",
+    "R025",
+    "R026",
+    "R027",
+    "R028"
+  ],
+  "slice_persistence": {
+    "companion_path": "/.slc_<content key>",
+    "same_device_save_reload": true,
+    "native_exports_include_grid": false,
+    "automatic_companion_bundle": false,
+    "requires_companions_after_format_or_device_move": true
+  },
+  "sem_filter": {
+    "filter_name": "SEM",
+    "sound_filter_id": 6,
+    "model": "Faust vaeffects.lib oberheim (Eric Tarr), STK-4.3 licence; a SEM-family state-variable model, not a measurement of a particular instrument",
+    "type_map": {
+      "0": "low-pass",
+      "1-62": "low-pass toward notch",
+      "63": "notch",
+      "64-125": "notch toward high-pass",
+      "126": "high-pass",
+      "127": "band-pass"
+    },
+    "resonance_q": [
+      0.5,
+      10
+    ],
+    "controls": "FREQ, RESO, TYPE, filter envelope, keytracking and modulation",
+    "display": "FILTER page response curve (R026) and LP / NOTCH / HP TYPE widget, band-pass alone at 127 (R027)",
+    "source": "port/sem-filter"
+  }
+}
