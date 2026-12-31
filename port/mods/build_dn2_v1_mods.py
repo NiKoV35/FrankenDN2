@@ -22,8 +22,9 @@ reloadconfirm, lfolength) from the R028 stage output as parent, per
 4. Place the copier + chunk extents ONLY through :func:`scan.plan`
    (ledger rulings B1/B3 append layout past the parent image end; the
    plan extents map to the copier's ``(src, dst, len)`` triples). The
-   generator's 5-extent/128-B budget refuses (``ValueError``) rather
-   than splitting. Retarget the bootstrap jmp at
+   generator's version-scoped budget refuses (``ValueError``) rather
+   than splitting: 128 B for the V1.0--V1.4 five extents, 160 B for
+   V1.5's six (:func:`copier.reservation`). Retarget the bootstrap jmp at
    :data:`image.BOOTSTRAP_JMP_VA`, guarded by
    :data:`image.BOOTSTRAP_JMP_STOCK` (ledger ruling B2: refuse on any
    mismatch — never patch around it).
@@ -64,6 +65,16 @@ line, V1.0 clean), stamp ``V1.4``. ``--mods``/``--proof-zone`` are refused
 under ``--v1.4``; ``--v1.1``/``--v1.2``/``--v1.3``/``--v1.4`` are pairwise
 mutually exclusive.
 
+``--v1.5`` builds V1.5 = the V1.4 set followed by ``specs_v15`` lfowaves --
+dnfw's LFO-waves mod (seven new LFO waveforms -- STEP, PULS, NOIS, TRAP and
+three swappable wavetables -- after RAND, with waveform-derived glyphs;
+upstream hardware-passed 2026-09-17; Approach A: the upstream blob placed
+byte-identical at its assembled VAs, the six parameter-table fills baked at
+conversion), stamp ``V1.5``. The chunk span grows to
+``0x46780000..0x467EFFFF`` (six extents). ``--mods``/``--proof-zone`` are
+refused under ``--v1.5``; ``--v1.1``--``--v1.5`` are pairwise mutually
+exclusive.
+
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
 after a ``sys.path`` insertion of this directory, so the stage is
@@ -96,6 +107,7 @@ import specs as v1_specs  # noqa: E402
 import specs_v11 as v11_specs  # noqa: E402
 import specs_v13 as v13_specs  # noqa: E402
 import specs_v14 as v14_specs  # noqa: E402
+import specs_v15 as v15_specs  # noqa: E402
 
 BASE = v1_image.BASE
 CUT = v1_image.CUT
@@ -213,9 +225,9 @@ def reexpand(staged: bytes) -> bytes:
 
 
 def build(parent, out, mods=None, proof_zone=False, v11=False,
-          v12=False, v13=False, v14=False) -> dict:
-    """Build the V1.0 (or V1.1, V1.2, V1.3, or V1.4) image from the R028
-    parent; write to ``out``.
+          v12=False, v13=False, v14=False, v15=False) -> dict:
+    """Build the V1.0 (or V1.1, V1.2, V1.3, V1.4, or V1.5) image from the
+    R028 parent; write to ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
     ``specs_v11`` UI mods, stamp ``V1.1``. ``v12=True`` builds V1.2: the four
@@ -226,10 +238,13 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     owner hotkey: 2 s VOICE hold opens, NO closes), stamp ``V1.3``.
     ``v14=True`` builds V1.4: the V1.3 set followed by ``specs_v14``
     plockfix (the pure revert of sampfix Fix A's three held-trig defer-tail
-    redirects -- the parameter-lock screen-escape fix), stamp ``V1.4``. All
-    four refuse ``mods`` (no partial selection) and ``proof_zone``; the flags
-    are pairwise mutually exclusive. The neither-flag path is byte-identical
-    to the V1.0 stage.
+    redirects -- the parameter-lock screen-escape fix), stamp ``V1.4``.
+    ``v15=True`` builds V1.5: the V1.4 set followed by ``specs_v15``
+    lfowaves (dnfw's LFO-waves mod -- seven new LFO waveforms + three
+    default wavetables, upstream hardware-passed 2026-09-17, Approach A
+    byte-identity), stamp ``V1.5``. All five refuse ``mods`` (no partial
+    selection) and ``proof_zone``; the flags are pairwise mutually
+    exclusive. The neither-flag path is byte-identical to the V1.0 stage.
 
     Returns the written receipt dict. Every guard/refusal raises before
     anything is written to ``out``.
@@ -237,7 +252,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     parent, out = Path(parent).resolve(), Path(out).resolve()
     _check_out(out, parent)
     flags = [name for name, on in (('--v1.1', v11), ('--v1.2', v12),
-                                   ('--v1.3', v13), ('--v1.4', v14)) if on]
+                                   ('--v1.3', v13), ('--v1.4', v14),
+                                   ('--v1.5', v15)) if on]
     if len(flags) > 1:
         raise ValueError(f'{flags} are mutually exclusive')
     if v11:
@@ -274,6 +290,16 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
             raise ValueError('--v1.4 and --proof-zone are mutually exclusive')
         selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
                     + v13_specs.SPECS_V13 + v14_specs.SPECS_V14)
+    elif v15:
+        if mods is not None:
+            raise ValueError('--v1.5 applies the full V1.5 mod set (the V1.4 '
+                             'set + lfowaves, the dnfw LFO-waves mod); '
+                             '--mods must not be combined with it')
+        if proof_zone:
+            raise ValueError('--v1.5 and --proof-zone are mutually exclusive')
+        selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
+                    + v13_specs.SPECS_V13 + v14_specs.SPECS_V14
+                    + v15_specs.SPECS_V15)
     else:
         selected = _select_mods(mods, proof_zone)
 
@@ -285,7 +311,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     mods_applied = []
     chunks = []  # (mod_id, chunk RAM VA, blob) for specs carrying `code`
     for mod_id in selected:
-        spec = (v14_specs.load(mod_id) if mod_id in v14_specs.SPECS_V14
+        spec = (v15_specs.load(mod_id) if mod_id in v15_specs.SPECS_V15
+                else v14_specs.load(mod_id) if mod_id in v14_specs.SPECS_V14
                 else v13_specs.load(mod_id) if mod_id in v13_specs.SPECS_V13
                 else v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
                 else v1_specs.load(mod_id))
@@ -299,6 +326,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     stamp_id = (b'PRF1' if proof_zone
                 else b'V1.1' if v11 else b'V1.2' if v12
                 else b'V1.3' if v13 else b'V1.4' if v14
+                else b'V1.5' if v15
                 else b'V1.0')
     v1_image.stamp(image_buf, stamp_id)
 
@@ -308,7 +336,12 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     append = bool(chunks) or proof_zone
     if append:
         chunks.sort(key=lambda item: item[1])  # chunk order: VA ascending
-        needs = [('copier', v1_copier.MAX_BYTES)]
+        # The reservation is version-scoped (copier.reservation): 160 B for
+        # V1.5's six extents, 128 B for every other build -- so the V1.0-
+        # V1.4 chunk src_vas (and every committed gate hash) are untouched.
+        build_key = None if proof_zone else stamp_id.decode()
+        reservation = v1_copier.reservation(build_key)
+        needs = [('copier', reservation)]
         if not proof_zone:
             needs += [(mod_id, len(blob)) for mod_id, _, blob in chunks]
         placed = v1_scan.plan(parent, needs)
@@ -319,10 +352,12 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
                                                   PROOF_PATTERN)
         else:
             # Plan extents map to the generator's (src, dst, len) triples;
-            # the 5-extent/128-B budget refuses (ValueError) — never split.
+            # the version-scoped reservation refuses (ValueError) — never
+            # split; V1.5 reserves 160 B for six extents (136 B used).
             copier_code = v1_copier.generate(
                 [(placed[mod_id][0], code_va, len(blob))
-                 for mod_id, code_va, blob in chunks])
+                 for mod_id, code_va, blob in chunks],
+                max_bytes=reservation)
         new_end = max(va + size for va, size in placed.values())
         pad = new_end - (BASE + len(image_buf))
         if pad < 0:
@@ -380,6 +415,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     build_id = ('V1.0-PROOF' if proof_zone
                 else 'V1.1' if v11 else 'V1.2' if v12
                 else 'V1.3' if v13 else 'V1.4' if v14
+                else 'V1.5' if v15
                 else 'V1.0')
     staged_sha = v1_image.sha(staged)
     expanded_sha = v1_image.sha(intended_bytes)
@@ -479,9 +515,17 @@ def main(argv=None):
                              'three held-trig defer-tail redirects -- the '
                              'parameter-lock screen-escape fix, owner '
                              'hardware bisect 2026-12-30), stamp V1.4')
+    parser.add_argument('--v1.5', dest='v15', action='store_true',
+                        help='V1.5 build: the V1.4 set + lfowaves '
+                             "(specs_v15, dnfw's LFO-waves mod -- seven new "
+                             'LFO waveforms + three default wavetables, '
+                             'upstream hardware-passed 2026-09-17, placed '
+                             'byte-identical; six chunk extents over '
+                             '0x46780000..0x467EFFFF), stamp V1.5')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
-          v11=args.v11, v12=args.v12, v13=args.v13, v14=args.v14)
+          v11=args.v11, v12=args.v12, v13=args.v13, v14=args.v14,
+          v15=args.v15)
 
 
 if __name__ == '__main__':
