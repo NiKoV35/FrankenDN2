@@ -5,7 +5,7 @@ recipe graph (``web/recipe.json``) + the committed R028 delta scripts, gated
 byte-exactly against ``releases/r028.json`` -- no native build, no
 ``r028-p2`` parent; the only toolchain touch is assembling the two R028
 helper blobs with the machine-local ``.toolchain/binutils-build`` tree.
-Part 2: the V1.0-V1.5 staging targets -- the committed V1.x stage
+Part 2: the V1.0-V1.6 staging targets -- the committed V1.x stage
 (``port/mods/build_dn2_v1_mods.py``, read-only) run on the fabricated R028
 parent, manifest-gated by ``tests/test_build_recipes.py``. Part 3 (Task 4):
 the op emission + CLI -- ``emit_layer`` transforms ``r027.main_expanded``
@@ -78,7 +78,7 @@ GAIN = _load('r028_sample_gain', SCRIPTS / 'r028_sample_gain.py')
 IMAGE = _load('build_recipes_image', ROOT / 'port/mods/image.py')
 
 # The committed V1.x staging code (read-only; never edited): the stage build
-# that produces the V1.0-V1.5 targets from the fabricated R028 parent. Its
+# that produces the V1.0-V1.6 targets from the fabricated R028 parent. Its
 # bare-name sibling imports (apply/copier/image/scan/specs/...) resolve
 # because the module inserts its own directory into sys.path on load.
 STAGE = _load('build_recipes_v1_mods',
@@ -120,7 +120,8 @@ RELEASES = (('V1.0', 'releases/v1.0.json', None),
             ('V1.2', 'releases/v1.2.json', 'v12'),
             ('V1.3', 'releases/v1.3.json', 'v13'),
             ('V1.4', 'releases/v1.4.json', 'v14'),
-            ('V1.5', 'releases/v1.5.json', 'v15'))
+            ('V1.5', 'releases/v1.5.json', 'v15'),
+            ('V1.6', 'releases/v1.6.json', 'v16'))
 
 # The official OS files (never committed), by recipe input name.
 OFFICIAL_FILES = {'dn2': 'Digitone_II_OS1.11.syx', 'dt2': 'Digitakt_II_OS1.16.syx'}
@@ -536,7 +537,9 @@ def spec_path(mod_id: str) -> str:
                            (f'{STAGE.v14_specs.SPECS_V14_DIR.relative_to(ROOT)}',
                             STAGE.v14_specs.SPECS_V14),
                            (f'{STAGE.v15_specs.SPECS_V15_DIR.relative_to(ROOT)}',
-                            STAGE.v15_specs.SPECS_V15)):
+                            STAGE.v15_specs.SPECS_V15),
+                           (f'{STAGE.v16_specs.SPECS_V16_DIR.relative_to(ROOT)}',
+                            STAGE.v16_specs.SPECS_V16)):
         if mod_id in ids:
             return f'{directory}/{mod_id}.json'
     raise ValueError(f'unknown mod: {mod_id}')
@@ -544,8 +547,10 @@ def spec_path(mod_id: str) -> str:
 
 def load_mod_spec(mod_id: str) -> dict:
     """The pin-verified spec of a mod (the stage's own loader chain:
-    v15 -> v14 -> v13 -> v11 -> v1; a pin mismatch raises through the
+    v16 -> v15 -> v14 -> v13 -> v11 -> v1; a pin mismatch raises through the
     spec module)."""
+    if mod_id in STAGE.v16_specs.SPECS_V16:
+        return STAGE.v16_specs.load(mod_id)
     if mod_id in STAGE.v15_specs.SPECS_V15:
         return STAGE.v15_specs.load(mod_id)
     if mod_id in STAGE.v14_specs.SPECS_V14:
@@ -750,7 +755,7 @@ def emit_layer(delta: dict, stage_result: dict, target: bytes,
 
     # -- the append layout: the copier recomputed from the receipt placement
     # (deterministic, committed code) under the version-scoped reservation
-    # (copier.reservation: 160 B for V1.5, 128 B for V1.0-V1.4) and the
+    # (copier.reservation: 160 B for V1.5/V1.6, 128 B for V1.0-V1.4) and the
     # chunk blobs from their specs.
     copier_code = STAGE.v1_copier.generate(
         sorted(((int(cm['src_va'], 16), int(cm['dst_va'], 16), cm['bytes'])
@@ -1012,7 +1017,7 @@ def write_recipes(out: Path, decoded: dict, work: Path) -> None:
     """The full emission pipeline: reconstruct -> rebuild -> stage -> emit.
 
     ``out`` receives ``<build>/release.json`` for every release,
-    ``<build>/{recipe,placement}.json`` for the six V1.x builds, and
+    ``<build>/{recipe,placement}.json`` for the seven V1.x builds, and
     ``R027/release.json`` -- never ``R027/recipe.json`` (ruling 1: the
     ``git mv`` in the emission commit places the reviewed R027 recipe;
     the generator only projects its release record). ``decoded`` is the
@@ -1033,7 +1038,7 @@ def write_recipes(out: Path, decoded: dict, work: Path) -> None:
 
     # The chain: R027 reconstructed from the committed graph, the R027
     # parent fabricated for it, the reviewed R028 rebuilt from the delta
-    # scripts, the R028 parent fabricated for the stage, and the six
+    # scripts, the R028 parent fabricated for the stage, and the seven
     # staged V1.x targets (each sha-gated on its manifest by the stage).
     r027 = reconstruct_r027(decoded)
     parent27 = fabricate_r027_parent(work / 'parent-r027', r027)

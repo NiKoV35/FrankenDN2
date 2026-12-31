@@ -264,7 +264,7 @@ class StageTargetsTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, work, ignore_errors=True)
         parent = BUILD.fabricate_r028_parent(work, r028)
         targets = BUILD.stage_targets(parent, work / 'stage')
-        self.assertEqual(sorted(targets), ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5'])
+        self.assertEqual(sorted(targets), ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5', 'V1.6'])
         for build_id, manifest_path, _flag in BUILD.RELEASES:
             manifest = json.loads((ROOT / manifest_path).read_text())
             outputs = manifest['outputs']
