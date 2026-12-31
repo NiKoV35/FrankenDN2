@@ -16,9 +16,10 @@ The upstream edits() filter is replicated exactly (27 kept / 6 dropped: the
 copy stub and the start-up call belong to the platform loader, not the mod);
 the six parameter-table fills are baked from the PRISTINE official section-3
 image with upstream apply()'s semantics -- 4*count BYTES per fill (count=7
-longwords = 28 B), NOT 56 B, and the committed placeholders are NOT all zero
-(offsets 1092/1148/1372 carry non-zero self-pointers); the bake overwrites
-unconditionally (2026-12-30 ruling, recorded in the SDD ledger).
+longwords = 28 B), NOT 56 B; the committed placeholders at the six fill
+offsets are zero (fills_prebake_hex records all six); the bake overwrites
+unconditionally and asserts nothing about placeholder state (2026-12-30
+ruling, recorded in the SDD ledger).
 
 One sanctioned site adaptation (S1 finding, ruled 2026-12-31): the R028
 parent is NOT stock section 3 -- it widened getShortName's bound immediate
@@ -98,9 +99,11 @@ EXPECTED_BLOB_BYTES = 2740                 # the complete blob (5480 hex chars)
 # Upstream fill semantics (lfowaves.py apply()): each fill writes
 # 4*count BYTES from the PRISTINE section-3 image (content is built before
 # any edit is applied) into the blob at `offset`. The bake is unconditional:
-# the committed placeholders at offsets 1092/1148/1372 are non-zero
-# self-pointers, not zeros (2026-12-30 ruling -- the "assert currently zero"
-# step of the original plan is dropped; main() records the pre-bake bytes).
+# the six fill offsets hold ZERO placeholders in the committed upstream blob
+# (SOURCE.json's fills_prebake_hex records all six as zero; 2026-12-30 ruling
+# -- the "assert currently zero" step of the original plan is dropped, the
+# upstream blob's sha pin being the drift guard; main() records the pre-bake
+# bytes).
 FILL_BYTES_PER = 4
 
 WHAT_TEMPLATE = ('dnfw lfowaves edit @ 0x{va:08x} ({n} B) -- '
@@ -264,9 +267,10 @@ def bake_fills(blob: bytes, fills: list[dict], official: bytes) -> bytes:
 
     Upstream apply() semantics: ``blob[offset : offset + 4*count] =
     official[from_va-BASE : from_va-BASE + 4*count]``, sourced from the
-    PRISTINE image. Unconditional overwrite -- the committed placeholders at
-    offsets 1092/1148/1372 are non-zero self-pointers, not zeros (2026-12-30
-    ruling; no zero-assert). S3 gating happens in main() before this call.
+    PRISTINE image. Unconditional overwrite -- the six fill offsets hold zero
+    placeholders in the committed upstream blob (fills_prebake_hex, all zero;
+    2026-12-30 ruling; no zero-assert -- the upstream sha pin is the drift
+    guard). S3 gating happens in main() before this call.
     """
     out = bytearray(blob)
     for f in fills:
@@ -517,9 +521,10 @@ def main(argv: list[str] | None = None) -> int:
             'fill_semantics': ('4*count bytes per fill (28 B, count=7 '
                                'longwords) from the pristine section-3 image '
                                '(upstream apply()); unconditional overwrite -- '
-                               'the placeholders at offsets 1092/1148/1372 '
-                               'are non-zero self-pointers, not zeros '
-                               '(2026-12-30 ruling)'),
+                               'the six fill offsets hold zero placeholders in '
+                               'the committed upstream blob (fills_prebake_hex, '
+                               'all zero; 2026-12-30 ruling; no zero-assert -- '
+                               'the upstream sha pin is the drift guard)'),
             'fills_prebake_hex': prebake,
         },
         'getshortname_adaptation': {

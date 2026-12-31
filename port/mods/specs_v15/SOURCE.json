@@ -65,7 +65,7 @@
         "new_bytes": 4
       }
     ],
-    "fill_semantics": "4*count bytes per fill (28 B, count=7 longwords) from the pristine section-3 image (upstream apply()); unconditional overwrite -- the placeholders at offsets 1092/1148/1372 are non-zero self-pointers, not zeros (2026-12-30 ruling)",
+    "fill_semantics": "4*count bytes per fill (28 B, count=7 longwords) from the pristine section-3 image (upstream apply()); unconditional overwrite -- the six fill offsets hold zero placeholders in the committed upstream blob (fills_prebake_hex, all zero; 2026-12-30 ruling; no zero-assert -- the upstream sha pin is the drift guard)",
     "fills_prebake_hex": {
       "1092": "00000000000000000000000000000000000000000000000000000000",
       "1148": "00000000000000000000000000000000000000000000000000000000",

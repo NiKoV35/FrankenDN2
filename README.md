@@ -51,6 +51,12 @@ byte-identical; the only new surface is the row below.
 | --- | --- | --- |
 | **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier — the only new surface. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
 
+The "byte-identical" placement carries the record's two documented deltas:
+the 168 B sanctioned parameter-table fill bakes and the one-byte getShortName
+replay adaptation (the bound immediate at blob offset 0xA7F, retargeted to
+the R028 parent's widened #368). `releases/v1.5.json` and
+`port/mods/specs_v15/SOURCE.json` carry the detail.
+
 Available as `--target V1.5`, gated against [releases/v1.5.json](releases/v1.5.json);
 V1.4 remains the default build target until the owner's hardware confirmation
 (the [V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md) covers
