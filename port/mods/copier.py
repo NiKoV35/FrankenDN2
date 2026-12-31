@@ -62,15 +62,33 @@ image:
   / `subq` / `bne` loop); boot-path cave execution and minimal-clobber
   register discipline from `scripts/build_cave_boot_proof.py`.
 
-Outputs are ≤ 128 B and padded with nops to a multiple of 4, so a copier
-placed at a 4-aligned VA keeps its table longwords 4-aligned. Placement
-validation (fits the reservation, extent ranges) is the stage's job; this
-module refuses inputs it cannot encode within the budget.
+Outputs are ≤ the caller's budget (default ``MAX_BYTES`` = 128; the V1.5
+reservation is 160 -- see ``reservation()``) and padded with nops to a
+multiple of 4, so a copier placed at a 4-aligned VA keeps its table
+longwords 4-aligned. Placement validation (fits the reservation, extent
+ranges) is the stage's job; this module refuses inputs it cannot encode
+within the budget.
 """
 import struct
 
 GRAFT = 0x4030B980
 MAX_BYTES = 128
+
+# Version-scoped reservations (V1.5, Task 4): the six-extent copier needs
+# 136 B, beyond the historical 128 B. Scoped per build id so V1.0-V1.4
+# chunk src_vas -- and every committed gate hash -- stay untouched; the
+# stage/emitter pass ``reservation(build_id)`` as generate()'s max_bytes.
+RESERVATIONS = {'V1.5': 160}
+
+
+def reservation(build_id=None) -> int:
+    """The copier reservation for a build: 160 B for V1.5, 128 B elsewhere.
+
+    The reservation is version-scoped so old releases keep their exact
+    placement (and their committed gate hashes); the budget refusal still
+    fires per effective budget inside ``generate``.
+    """
+    return RESERVATIONS.get(build_id, MAX_BYTES)
 
 _U32_MAX = 0xFFFFFFFF
 
@@ -137,8 +155,8 @@ def _pad4(code):
     return code + b'\x4e\x71' * (pad // 2)           # nop
 
 
-def generate(extents, graft=GRAFT):
-    """Table-driven copy copier: `len <= 128`, 4-byte aligned.
+def generate(extents, graft=GRAFT, max_bytes=MAX_BYTES):
+    """Table-driven copy copier: `len <= max_bytes` (default 128), 4-aligned.
 
     Layout (offsets relative to the copier VA; `T` = table offset):
 
@@ -181,8 +199,8 @@ def generate(extents, graft=GRAFT):
     if n == 0:
         code = (_lea_sp(16) + _MOVEM_STORE + _MOVEM_RESTORE + _pop_sp(16) + _jmp(graft))
         out = _pad4(code)
-        if len(out) > MAX_BYTES:
-            raise ValueError(f'copier exceeds {MAX_BYTES} B')
+        if len(out) > max_bytes:
+            raise ValueError(f'copier exceeds {max_bytes} B')
         return out
 
     code = bytearray()
@@ -215,8 +233,8 @@ def generate(extents, graft=GRAFT):
     table = b''.join(_u32(src, 'extent src VA') + _u32(dst, 'extent dst VA')
                      + _u32(length, 'extent length') for src, dst, length in extents)
     out = _pad4(bytes(code)) + table
-    if len(out) > MAX_BYTES:
-        raise ValueError(f'copier with {n} extent(s) exceeds {MAX_BYTES} B ({len(out)} B)')
+    if len(out) > max_bytes:
+        raise ValueError(f'copier with {n} extent(s) exceeds {max_bytes} B ({len(out)} B)')
     return out
 
 

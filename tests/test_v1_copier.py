@@ -52,6 +52,13 @@ EXTENTS = [
 # plan's item (b); not duplicated — ledger ruling, Task 5).
 FIVE = [(0x403AA440 + 0x40*i, 0x46790000 + 0x40*i, 12) for i in range(5)]
 
+# V1.5 (Task 5): the six-extent load -- 64 B code + 6*12 B table = 136 B,
+# beyond the historical 128 B reservation, inside the version-scoped 160 B
+# V1.5 reservation. Synthetic set mirroring FIVE's shape, with the lfowaves
+# chunk's dst 0x46780000 first in dst order and srcs starting at the V1.5
+# first-chunk VA (copier + 160).
+SIX = [(0x403AA460 + 0x40*i, 0x46780000 + 0x40*i, 12) for i in range(6)]
+
 # Real R028 staged parent for the placement-vector test (skipIf pattern
 # shared with tests/test_v1_scan.py / tests/test_v1_stage.py).
 PARENT = Path(os.environ.get('DN2_R028_DIR', '/Users/nikov/IA/build/r028-p2'))
@@ -207,10 +214,29 @@ class V1CopierGenerate(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     copier.generate([bad])
 
+    def test_six_extents_fit_136_under_a_160_budget(self):
+        # V1.5's six-extent load under the version-scoped 160 B reservation:
+        # 136 B (64 B code + 6*12 B table), N == 6 encoded, table 4-aligned
+        # at 0x40. The positive side of the budget boundary.
+        blob = copier.generate(SIX, max_bytes=160)
+        self.assertIsInstance(blob, bytes)
+        self.assertEqual(len(blob), 136)
+        self.assertEqual(len(blob) % 4, 0)
+        self.assertEqual(blob[0x0C:0x0E], b'\x22\x3c')
+        self.assertEqual(struct.unpack('>I', blob[0x0E:0x12])[0], 6)
+        packed = _packed_table(SIX)
+        self.assertIn(packed, blob)
+        tbl = blob.index(packed)
+        self.assertEqual(tbl, 0x40)
+        for i, extent in enumerate(SIX):
+            self.assertEqual(struct.unpack_from('>III', blob, tbl + 12*i), extent)
+
     def test_rejects_budget_overflow(self):
-        # 6 extents cannot fit the 128 B reservation (64 B code + 6*12 B table).
+        # 6 extents cannot fit the DEFAULT 128 B reservation (64 B code +
+        # 6*12 B table = 136 B); the V1.5-scoped 160 B budget's positive
+        # side is test_six_extents_fit_136_under_a_160_budget.
         six = [(0x403AA440 + 12*i, 0x46790000 + 12*i, 4) for i in range(6)]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, r'exceeds 128 B'):
             copier.generate(six)
 
 
@@ -266,7 +292,9 @@ class V11CopierCoverage(unittest.TestCase):
     5*12 B table = 124 B — and encodes N == 5. Introduced for V1.1a's
     five-extent load; the shipped V1.1 set places four extents, but the
     generator's budget tops out at five, so the boundary stays pinned here.
-    The 6-extent refusal side: test_rejects_budget_overflow."""
+    The 6-extent refusal side at the default budget:
+    test_rejects_budget_overflow; the V1.5-scoped 160 B budget's positive
+    side (six extents, 136 B): test_six_extents_fit_136_under_a_160_budget."""
 
     def test_five_extents_fit_exactly_124_and_encode_n_five(self):
         blob = copier.generate(FIVE)
@@ -296,6 +324,27 @@ class V11CopierCoverage(unittest.TestCase):
         at0c = [text for addr, _, text in ins if addr == COPIER_VA + 0x0C]
         self.assertEqual(len(at0c), 1, f'no instruction at +0x0C: {ins}')
         self.assertRegex(at0c[0], r'^movel\s+#5,%d1$')
+
+
+class ReservationTests(unittest.TestCase):
+    """Version-scoped reservation (V1.5, Task 4): the six-extent copier
+    needs 136 B, beyond the historical 128 B; the reservation is scoped per
+    build id so V1.0-V1.4 chunk src_vas -- and every committed gate hash --
+    stay untouched. The overflow refusal still fires per effective budget."""
+
+    def test_reservation_table_and_scoping(self):
+        self.assertEqual(copier.MAX_BYTES, 128)
+        self.assertEqual(copier.RESERVATIONS, {'V1.5': 160})
+        self.assertEqual(copier.reservation(None), 128)
+        self.assertEqual(copier.reservation('V1.0'), 128)
+        self.assertEqual(copier.reservation('V1.4'), 128)
+        self.assertEqual(copier.reservation('V1.5'), 160)
+
+    def test_six_extents_still_refuse_the_default_budget(self):
+        # generate() without max_bytes= keeps the 128 B default: the scoped
+        # budget is opt-in per call (the stage/emitter pass reservation()).
+        with self.assertRaisesRegex(ValueError, r'exceeds 128 B'):
+            copier.generate(SIX)
 
 
 class V11PlacementVectorRealParent(unittest.TestCase):
