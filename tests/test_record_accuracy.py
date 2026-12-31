@@ -20,6 +20,7 @@ repo's own evidence:
 """
 import json
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'port/mods/specs_v15/SOURCE.json'
@@ -30,7 +31,11 @@ DESIGN = ROOT / 'docs/superpowers/specs/2026-12-30-v1.5-lfowaves-design.md'
 
 
 def test_readme_and_design_carry_the_byte_identity_footnote():
-    readme_section = README.read_text().split("## What's in V1.5", 1)[1]
+    # The latest-release-only README rule: the footnote must ride in the
+    # CURRENT "What's in V<latest>" section -- the heading changes every
+    # release, so anchor on the last one, not a fixed version.
+    readme = README.read_text()
+    readme_section = re.split(r"(?m)^## What's in V", readme)[-1]
     # The public one-liner must disclose the getShortName adaptation.
     assert 'getShortName' in readme_section
     # The design's headline byte-identity claim must carry its qualifier
