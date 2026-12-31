@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { buildLabel, formatDownloadName, precheckIdentity, statusState } from '../web/ui-core.js';
 
 // Download names: FrankenDN2_<build>.syx for every release id.
-for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'R027']) {
+for (const build of ['V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5', 'R027']) {
   assert.equal(formatDownloadName(build), `FrankenDN2_${build}.syx`);
 }
 
