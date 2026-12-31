@@ -75,6 +75,14 @@ conversion), stamp ``V1.5``. The chunk span grows to
 refused under ``--v1.5``; ``--v1.1``--``--v1.5`` are pairwise mutually
 exclusive.
 
+``--v1.6`` builds V1.6 = the V1.5 set followed by ``specs_v16`` switchfix --
+the sample-to-native machine-switch display fix (one 6-byte jsr retarget of
+the setter's change branch at 0x4004CC9A onto a chunk-RAM hook that replays
+the stock page-list prune before the refresh), stamp ``V1.6``. The chunk span
+grows to ``0x46780000..0x467FFFFF`` (seven extents). ``--mods``/``--proof-zone``
+are refused under ``--v1.6``; ``--v1.1``--``--v1.6`` are pairwise mutually
+exclusive.
+
 Stdlib + the vendored dnfw codec only. Sibling modules (``specs``,
 ``apply``, ``copier``, ``image``, ``scan``) are imported by bare name
 after a ``sys.path`` insertion of this directory, so the stage is
@@ -108,6 +116,7 @@ import specs_v11 as v11_specs  # noqa: E402
 import specs_v13 as v13_specs  # noqa: E402
 import specs_v14 as v14_specs  # noqa: E402
 import specs_v15 as v15_specs  # noqa: E402
+import specs_v16 as v16_specs  # noqa: E402
 
 BASE = v1_image.BASE
 CUT = v1_image.CUT
@@ -225,9 +234,9 @@ def reexpand(staged: bytes) -> bytes:
 
 
 def build(parent, out, mods=None, proof_zone=False, v11=False,
-          v12=False, v13=False, v14=False, v15=False) -> dict:
-    """Build the V1.0 (or V1.1, V1.2, V1.3, V1.4, or V1.5) image from the
-    R028 parent; write to ``out``.
+          v12=False, v13=False, v14=False, v15=False, v16=False) -> dict:
+    """Build the V1.0 (or V1.1, V1.2, V1.3, V1.4, V1.5, or V1.6) image from
+    the R028 parent; write to ``out``.
 
     ``v11=True`` builds V1.1: the five dnfw mods followed by the
     ``specs_v11`` UI mods, stamp ``V1.1``. ``v12=True`` builds V1.2: the four
@@ -242,7 +251,9 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     ``v15=True`` builds V1.5: the V1.4 set followed by ``specs_v15``
     lfowaves (dnfw's LFO-waves mod -- seven new LFO waveforms + three
     default wavetables, upstream hardware-passed 2026-09-17, Approach A
-    byte-identity), stamp ``V1.5``. All five refuse ``mods`` (no partial
+    byte-identity), stamp ``V1.5``. ``v16=True`` builds V1.6: the V1.5 set
+    followed by ``specs_v16`` switchfix (the sample-to-native machine-switch
+    display fix), stamp ``V1.6``. All six refuse ``mods`` (no partial
     selection) and ``proof_zone``; the flags are pairwise mutually
     exclusive. The neither-flag path is byte-identical to the V1.0 stage.
 
@@ -253,7 +264,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     _check_out(out, parent)
     flags = [name for name, on in (('--v1.1', v11), ('--v1.2', v12),
                                    ('--v1.3', v13), ('--v1.4', v14),
-                                   ('--v1.5', v15)) if on]
+                                   ('--v1.5', v15), ('--v1.6', v16)) if on]
     if len(flags) > 1:
         raise ValueError(f'{flags} are mutually exclusive')
     if v11:
@@ -300,6 +311,17 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
         selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
                     + v13_specs.SPECS_V13 + v14_specs.SPECS_V14
                     + v15_specs.SPECS_V15)
+    elif v16:
+        if mods is not None:
+            raise ValueError('--v1.6 applies the full V1.6 mod set (the V1.5 '
+                             'set + switchfix, the sample-to-native switch '
+                             'display fix); --mods must not be combined '
+                             'with it')
+        if proof_zone:
+            raise ValueError('--v1.6 and --proof-zone are mutually exclusive')
+        selected = (v1_specs.SPECS_V12 + v11_specs.SPECS_V11
+                    + v13_specs.SPECS_V13 + v14_specs.SPECS_V14
+                    + v15_specs.SPECS_V15 + v16_specs.SPECS_V16)
     else:
         selected = _select_mods(mods, proof_zone)
 
@@ -311,7 +333,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     mods_applied = []
     chunks = []  # (mod_id, chunk RAM VA, blob) for specs carrying `code`
     for mod_id in selected:
-        spec = (v15_specs.load(mod_id) if mod_id in v15_specs.SPECS_V15
+        spec = (v16_specs.load(mod_id) if mod_id in v16_specs.SPECS_V16
+                else v15_specs.load(mod_id) if mod_id in v15_specs.SPECS_V15
                 else v14_specs.load(mod_id) if mod_id in v14_specs.SPECS_V14
                 else v13_specs.load(mod_id) if mod_id in v13_specs.SPECS_V13
                 else v11_specs.load(mod_id) if mod_id in v11_specs.SPECS_V11
@@ -326,7 +349,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     stamp_id = (b'PRF1' if proof_zone
                 else b'V1.1' if v11 else b'V1.2' if v12
                 else b'V1.3' if v13 else b'V1.4' if v14
-                else b'V1.5' if v15
+                else b'V1.5' if v15 else b'V1.6' if v16
                 else b'V1.0')
     v1_image.stamp(image_buf, stamp_id)
 
@@ -337,8 +360,9 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     if append:
         chunks.sort(key=lambda item: item[1])  # chunk order: VA ascending
         # The reservation is version-scoped (copier.reservation): 160 B for
-        # V1.5's six extents, 128 B for every other build -- so the V1.0-
-        # V1.4 chunk src_vas (and every committed gate hash) are untouched.
+        # V1.5/V1.6 (six/seven extents), 128 B for every other build -- so
+        # the V1.0-V1.4 chunk src_vas (and every committed gate hash) are
+        # untouched.
         build_key = None if proof_zone else stamp_id.decode()
         reservation = v1_copier.reservation(build_key)
         needs = [('copier', reservation)]
@@ -353,7 +377,8 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
         else:
             # Plan extents map to the generator's (src, dst, len) triples;
             # the version-scoped reservation refuses (ValueError) — never
-            # split; V1.5 reserves 160 B for six extents (136 B used).
+            # split; V1.5/V1.6 reserve 160 B (six/seven extents; 136/148 B
+            # used).
             copier_code = v1_copier.generate(
                 [(placed[mod_id][0], code_va, len(blob))
                  for mod_id, code_va, blob in chunks],
@@ -415,7 +440,7 @@ def build(parent, out, mods=None, proof_zone=False, v11=False,
     build_id = ('V1.0-PROOF' if proof_zone
                 else 'V1.1' if v11 else 'V1.2' if v12
                 else 'V1.3' if v13 else 'V1.4' if v14
-                else 'V1.5' if v15
+                else 'V1.5' if v15 else 'V1.6' if v16
                 else 'V1.0')
     staged_sha = v1_image.sha(staged)
     expanded_sha = v1_image.sha(intended_bytes)
@@ -522,10 +547,17 @@ def main(argv=None):
                              'upstream hardware-passed 2026-09-17, placed '
                              'byte-identical; six chunk extents over '
                              '0x46780000..0x467EFFFF), stamp V1.5')
+    parser.add_argument('--v1.6', dest='v16', action='store_true',
+                        help='V1.6 build: the V1.5 set + switchfix '
+                             "(specs_v16, the sample-to-native machine-switch "
+                             "display fix -- one jsr retarget of the setter's "
+                             'change branch + a chunk-RAM hook replaying the '
+                             'stock page-list prune; seven chunk extents over '
+                             '0x46780000..0x467FFFFF), stamp V1.6')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,
           v11=args.v11, v12=args.v12, v13=args.v13, v14=args.v14,
-          v15=args.v15)
+          v15=args.v15, v16=args.v16)
 
 
 if __name__ == '__main__':
