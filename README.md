@@ -54,12 +54,6 @@ mirrored onto the relocated source records (added after the owner's
 2026-12-31 hardware report: glyphs live, shape list ended at RAND).
 `releases/v1.5.json` and `port/mods/specs_v15/SOURCE.json` carry the detail.
 
-The default build target, gated against
-[releases/v1.5.json](releases/v1.5.json); hardware-confirmed 2026-12-31
-(owner: "everything is now ok with lfowaves" — the
-[V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md) records
-the owner's flashes, including the first flash's root-cause + fix).
-
 ## Releases
 
 The V1.x line is the current release series; every build is gated
