@@ -38,7 +38,8 @@ DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
 BUILDS = ('V1.4', 'V1.5')
 LABELS = {'V1.4': 'V1.4', 'V1.5': 'V1.5'}
 # The V1.4 panel rows: eight base capabilities then the nine mods
-# (mirrors the README's "What's in V1.4" table).
+# (the V1.4 rows of the README's "What's in V1.5" table -- owner rule
+# 2026-12-31: the README keeps one current-release "What's in" section).
 V14_BASE_NAMES = ('Six sample Machines', 'SEM filter', 'Recorder',
                   '42-channel USB audio', 'Sample storage setup',
                   'Slice and sample persistence', 'Sample-browser popup fix',
@@ -89,14 +90,16 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(list(data.keys()), list(TOP_LEVEL_KEYS))
 
     def test_v14_status_line(self):
-        # The exact status string for the current release.
+        # The exact status string for the superseded predecessor.
         v14 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.4')
         self.assertEqual(v14['status'],
-                         'current release · hardware-confirmed 2026-12-30')
+                         'hardware-confirmed 2026-12-30 · superseded by V1.5')
 
     def test_v14_panel_rows_and_tags(self):
-        # The V1.4 panel mirrors the README's "What's in V1.4" table: the
-        # eight base capabilities then the nine mods, in order. Base rows
+        # The V1.4 panel mirrors the V1.4 rows of the README's
+        # "What's in V1.5" table (owner rule 2026-12-31: the README keeps
+        # one current-release "What's in" section): the eight base
+        # capabilities then the nine mods, in order. Base rows
         # carry a SOURCE_TAGS stage label (a plain chip); mod rows carry a
         # donors.json name (a linked chip). Review focus #4: no dangling
         # source claims on the page.
@@ -116,11 +119,12 @@ class SiteDataTests(unittest.TestCase):
                           'does not resolve')
 
     def test_v15_status_line(self):
-        # The exact status string for the rc release (owner website
-        # directive 2026-12-30: V1.5 joins the dropdown; V1.4's line
-        # unchanged).
+        # The exact status string for the current release (owner
+        # hardware-confirmed V1.5 on 2026-12-31: "everything is now ok
+        # with lfowaves").
         v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
-        self.assertEqual(v15['status'], 'rc · hardware confirmation pending')
+        self.assertEqual(v15['status'],
+                         'current release · hardware-confirmed 2026-12-31')
 
     def test_v15_panel_rows_and_tags(self):
         # The V1.5 panel mirrors the README's "What's in V1.5" table: the

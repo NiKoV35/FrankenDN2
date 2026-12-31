@@ -130,7 +130,7 @@
       "id": "V1.4",
       "label": "V1.4",
       "manifest_name": "v1.4.json",
-      "status": "current release · hardware-confirmed 2026-12-30"
+      "status": "hardware-confirmed 2026-12-30 · superseded by V1.5"
     },
     {
       "added": [
@@ -267,7 +267,7 @@
       "id": "V1.5",
       "label": "V1.5",
       "manifest_name": "v1.5.json",
-      "status": "rc · hardware confirmation pending"
+      "status": "current release · hardware-confirmed 2026-12-31"
     }
   ],
   "donors": [

@@ -5,8 +5,9 @@ syx sha-matches releases/v1.5.json). These tests pin the refusals that must
 fire before any subprocess runs -- with temp files only, so they never depend
 on this machine's build inputs -- and the wiring itself: build.py accepts
 --target V1.5 and dispatches it into port/mods/build_v15.py, while the
-default --target stays V1.4 until V1.5's hardware confirmation (the
-cdc99e1 pattern: the default switch is its own owner-confirmation commit).
+default --target is V1.5 as of the owner's hardware confirmation
+(2026-12-31; the default switch is its own owner-confirmation commit, the
+cdc99e1 pattern).
 """
 
 import importlib.util
@@ -124,12 +125,13 @@ class Wiring(unittest.TestCase):
         self.assertIn('required', completed.stderr)
         self.assertNotIn('invalid choice', completed.stderr)
 
-    def test_default_target_stays_v14(self):
-        """Until V1.5's hardware confirmation the default --target stays
-        V1.4 (the cdc99e1 pattern); pinned at the argparse line so an
-        accidental switch fails a test, not a release."""
+    def test_default_target_is_v15(self):
+        """V1.5 is the default --target as of the owner's hardware
+        confirmation (2026-12-31; the cdc99e1 pattern); pinned at the
+        argparse line so an accidental switch fails a test, not a
+        release."""
         text = (ROOT / 'build.py').read_text()
-        self.assertIn("default='V1.4'", text)
+        self.assertIn("default='V1.5'", text)
 
 
 if __name__ == '__main__':

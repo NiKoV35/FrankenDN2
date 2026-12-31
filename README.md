@@ -7,20 +7,20 @@ alongside the DN2's stock synth Machines, custom and selected community mods —
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
 
-**V1.4 is the current release and the default build target** — `python3
+**V1.5 is the current release and the default build target** — `python3
 build.py` (with your official OS files) builds it and gates it against
-`releases/v1.4.json`. Hardware-confirmed 2026-12-30 (owner: "everything is
-working"). Its owner-executed verification protocol is the [V1.4 hardware
-protocol](docs/releases/v1.4-hardware-protocol.md).
+`releases/v1.5.json`. V1.5 = V1.4 + **lfowaves** (dnfw's LFO-waves mod:
+seven new LFO waveforms + three default wavetables); everything in V1.4
+carries over byte-identical — see [What's in V1.5](#whats-in-v15).
+Hardware-confirmed 2026-12-31 (owner: "everything is now ok with
+lfowaves"); its owner-executed verification protocol is the
+[V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md).
 
-**V1.5 (rc · hardware confirmation pending)** adds **lfowaves** — dnfw's
-LFO-waves mod — and is available behind `--target V1.5` (the default stays
-V1.4 until the owner's confirmation); see [What's in V1.5](#whats-in-v15).
+## What's in V1.5
 
-## What's in V1.4
-
-V1.4 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
-R027/R028 stage output — plus nine mods:
+V1.5 carries the R028 base — the fixed armio/dn2-dt2-firmware-research
+R027/R028 stage output — plus ten mods: V1.4's nine carry over
+byte-identical and **lfowaves** is the only new surface.
 
 | Feature / mod | What it does | Source |
 | --- | --- | --- |
@@ -41,15 +41,7 @@ R027/R028 stage output — plus nine mods:
 | **uileds** | The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and in bank selection. | FrankenDN2 original |
 | **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
 | **plockfix** | Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear). | FrankenDN2 original |
-
-## What's in V1.5
-
-V1.5 = V1.4 + **lfowaves**: everything in the V1.4 table above carries over
-byte-identical; the only new surface is the row below.
-
-| Feature / mod | What it does | Source |
-| --- | --- | --- |
-| **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier — the only new surface. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
+| **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
 
 The "byte-identical" placement carries the record's two documented deltas:
 the 168 B sanctioned parameter-table fill bakes and the one-byte getShortName
@@ -62,10 +54,11 @@ mirrored onto the relocated source records (added after the owner's
 2026-12-31 hardware report: glyphs live, shape list ended at RAND).
 `releases/v1.5.json` and `port/mods/specs_v15/SOURCE.json` carry the detail.
 
-Available as `--target V1.5`, gated against [releases/v1.5.json](releases/v1.5.json);
-V1.4 remains the default build target until the owner's hardware confirmation
-(the [V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md) covers
-the owner's flash).
+The default build target, gated against
+[releases/v1.5.json](releases/v1.5.json); hardware-confirmed 2026-12-31
+(owner: "everything is now ok with lfowaves" — the
+[V1.5 hardware protocol](docs/releases/v1.5-hardware-protocol.md) records
+the owner's flashes, including the first flash's root-cause + fix).
 
 ## Releases
 
@@ -78,8 +71,8 @@ byte-for-byte against its committed manifest.
 | **V1.1** (V1.1d) | [v1.1d.json](releases/v1.1d.json) | hardware-confirmed 2026-12-28 |
 | **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
 | **V1.3** | [v1.3.json](releases/v1.3.json) | hardware-confirmed 2026-12-29 · superseded by V1.4 · preferred recovery medium |
-| **V1.4** | [v1.4.json](releases/v1.4.json) | **current release** · default `--target` · hardware-confirmed 2026-12-30 · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
-| **V1.5** | [v1.5.json](releases/v1.5.json) | rc · hardware confirmation pending · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · available as `--target V1.5` · [protocol](docs/releases/v1.5-hardware-protocol.md) |
+| **V1.4** | [v1.4.json](releases/v1.4.json) | hardware-confirmed 2026-12-30 · superseded by V1.5 · preferred recovery medium · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
+| **V1.5** | [v1.5.json](releases/v1.5.json) | **current release** · default `--target` · hardware-confirmed 2026-12-31 · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · [protocol](docs/releases/v1.5-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
@@ -109,7 +102,7 @@ playable samples through Transfer after installation.
 
 [Sample loading](docs/samples.md) · [Recorder](docs/recorder.md) ·
 [USB audio](#usb-audio-routing) · [Build](#build) ·
-[Release manifest](releases/v1.4.json)
+[Release manifest](releases/v1.5.json)
 
 ## First installation, step by step
 
@@ -123,9 +116,9 @@ playable samples through Transfer after installation.
 
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
 2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
-   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.4 is selected
+   your official **DN2 OS 1.11** and **DT2 OS 1.16** files (V1.5 is selected
    by default), choose **Build firmware**, then download the verified
-   **V1.4** `.syx`.
+   **V1.5** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
    Let installation finish, then boot the DN2 into normal playing mode.
 4. If sample uploads already work, skip formatting. If sample storage needs
@@ -293,7 +286,7 @@ committed release manifests.
 
 **The V1.x releases build in the browser on the [FrankenDN2
 site](https://nikov35.github.io/FrankenDN2/)**; The command-line builder below reproduces the V1.x
-releases — the default `--target` is **V1.4**. Historical R023–R028
+releases — the default `--target` is **V1.5**. Historical R023–R028
 sources (SEM kernel, SHARC adapters, ColdFire revisions, the R028
 popup/persistence and gain patches) are wired into `build.py` — see
 [port/sem-filter](port/sem-filter/README.md) and
@@ -331,10 +324,10 @@ change the input files.
 ```sh
 python port/tools/bootstrap.py --prefix .toolchain --jobs 4
 python build.py \
-  --target V1.4 \
+  --target V1.5 \
   --dn2 ../Digitone_II_OS1.11.syx \
   --dt2 ../Digitakt_II_OS1.16.syx \
-  --out ../builds/FrankenDN2-V1.4.syx
+  --out ../builds/FrankenDN2-V1.5.syx
 ```
 
 The output must be **outside this repository**. 

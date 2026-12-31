@@ -11,7 +11,9 @@ No firmware, no network, no toolchain; deterministic output (sorted keys
 inside entries, fixed top-level order). The dropdown carries V1.4 and
 V1.5 (owner website directive 2026-12-30 -- ``SELECTABLE``); their panels
 are the curated ``PANELS`` entries mirroring the README's "What's in
-V1.4" / "What's in V1.5" tables. R027 is not a builds entry.
+V1.5" table (owner rule 2026-12-31: the README keeps one current-release
+"What's in" section listing everything the release carries -- V1.4's rows
+live inside it). R027 is not a builds entry.
 """
 import argparse
 import json
@@ -27,11 +29,12 @@ BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
           ('V1.4', 'v1.4.json'), ('V1.5', 'v1.5.json'))
 # Selectable builds (owner decision 2026-12-30, "replace the V1.3 with
 # V1.4 on the website", extended the same day by the owner's website
-# directive: "add the V1.5 in dropdown list"): V1.4 stays first/current;
-# V1.5 (rc -- hardware confirmation pending) joins the dropdown. The
-# other V1.x manifests stay committed and their recipes stay staged
-# (build_site.py); re-enabling one is adding its id here and giving it a
-# PANELS entry.
+# directive: "add the V1.5 in dropdown list"): V1.4 + V1.5 both stay in
+# the dropdown; V1.5 is the current release (hardware-confirmed
+# 2026-12-31) and the site's default selection (app.js picks the last
+# entry). The other V1.x manifests stay committed and their recipes stay
+# staged (build_site.py); re-enabling one is adding its id here and
+# giving it a PANELS entry.
 SELECTABLE = ('V1.4', 'V1.5')
 # Labels are the build ids (owner: plain 'V1.1', no manifest-name
 # suffix); the map is kept for future exceptions.
@@ -42,18 +45,16 @@ LABELS = {}
 # V1.1/V1.2 -- owner hardware confirmations 2026-12-28 (validation.
 # hardware_confirmed: "owner confirmation 2026-12-28", "HARDWARE-
 # CONFIRMED 2026-12-28"); V1.3 -- hardware-confirmed 2026-12-29,
-# superseded by V1.4; V1.4 -- the current release, hardware-confirmed
-# 2026-12-30 (validation.hardware_confirmed + the owner's exact wording);
-# V1.5 -- rc: hardware confirmation pending (the owner's flash per
-# docs/releases/v1.5-hardware-protocol.md; releases/v1.5.json's
-# validation.hardware_confirmed).
+# superseded by V1.4; V1.4 -- hardware-confirmed 2026-12-30, superseded
+# by V1.5; V1.5 -- the current release, hardware-confirmed 2026-12-31
+# (validation.hardware_confirmed + the owner's exact wording).
 STATUS = {
     'V1.0': 'rc · hardware confirmation pending',
     'V1.1': 'hardware-confirmed 2026-12-28',
     'V1.2': 'hardware-confirmed 2026-12-28',
     'V1.3': 'hardware-confirmed 2026-12-29 · superseded by V1.4',
-    'V1.4': 'current release · hardware-confirmed 2026-12-30',
-    'V1.5': 'rc · hardware confirmation pending',
+    'V1.4': 'hardware-confirmed 2026-12-30 · superseded by V1.5',
+    'V1.5': 'current release · hardware-confirmed 2026-12-31',
 }
 # Feature-panel source tags. A mod row's tag is a web/donors.json name
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
@@ -61,12 +62,14 @@ STATUS = {
 SOURCE_TAGS = ('R028 base', 'R023–R027 research', 'R028 DSP')
 # The curated per-release panels: (name, summary, tag) rows -- the eight
 # base capabilities first, then the nine mods the release carries. The
-# V1.4 panel mirrors the README's "What's in V1.4" table verbatim minus
-# its links (owner request 2026-12-30); tests/test_site_data.py pins the
-# row order and the tag resolution. The V1.5 panel (owner website
-# directive 2026-12-30: V1.5 joins the dropdown) is the V1.4 rows
+# V1.4 panel mirrors the V1.4 rows of the README's "What's in V1.5" table
+# verbatim minus its links (owner request 2026-12-30; owner rule
+# 2026-12-31: the README keeps one current-release "What's in" section,
+# so V1.4's rows live inside the V1.5 table); tests/test_site_data.py
+# pins the row order and the tag resolution. The V1.5 panel (owner
+# website directive 2026-12-30: V1.5 joins the dropdown) is the V1.4 rows
 # verbatim -- everything in V1.4 carries over byte-identical -- plus the
-# lfowaves row, mirroring the README's "What's in V1.5" table.
+# lfowaves row, mirroring that same table.
 _V14_ROWS = (
     ('Six sample Machines',
      'The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, '
