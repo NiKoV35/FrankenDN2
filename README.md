@@ -7,18 +7,17 @@ alongside the DN2's stock synth Machines, custom and selected community mods —
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
 
-**V1.6 is the current rc — hardware confirmation pending**; V1.5 stays the
-default build target and the hardware-confirmed current release everywhere
-until the owner confirms V1.6. V1.6 = V1.5 + **switchfix** (the
-sample-to-native machine-switch display fix: parameters stay on screen after
-switching from a sample Machine to a native one — no page round trip needed);
-everything in V1.5 carries over byte-identical — see
-[What's in V1.6](#whats-in-v16). `python3 build.py --target V1.6` (with your
-official OS files) builds it and gates it against `releases/v1.6.json`; its
-owner-executed verification protocol is the
+**V1.6 is the current release — hardware-confirmed 2027-01-01.** V1.6 = V1.5
++ **switchfix** (the sample-to-native machine-switch display fix: parameters
+stay on screen after switching from a sample Machine to a native one — no
+page round trip needed, and stock's two-press machine-menu flow is
+preserved); everything in V1.5 carries over byte-identical — see
+[What's in V1.6](#whats-in-v16). `python3 build.py` (V1.6 is the default
+`--target`; pass your official OS files) builds it and gates it against
+`releases/v1.6.json`; the owner-executed verification record is the
 [V1.6 hardware protocol](docs/releases/v1.6-hardware-protocol.md).
 V1.5 is hardware-confirmed 2026-12-31 (owner: "everything is now ok with
-lfowaves").
+lfowaves") and stays the preferred recovery medium.
 
 ## What's in V1.6
 
@@ -46,7 +45,7 @@ byte-identical and **switchfix** is the only new surface.
 | **sampfix** | Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens the context layer (all RAM samples and banks) on sample-based Machines — before the fix it only scrolled the sample list. | FrankenDN2 original |
 | **plockfix** | Parameter-lock display fix: the locked-value display persists while a trig pad is held — before the fix the screen escaped back to the default display on every parameter move while locking a trig (all pages, all machines; introduced in the V1.1 line, fixed by reverting sampfix's Fix A busy-clear). | FrankenDN2 original |
 | **lfowaves** | Seven new LFO waveforms after RAND — **STEP, PULS, NOIS, TRAP** and three swappable wavetables **WTB1–3** (their default content ships inside the image) — with waveform-derived glyphs on the LFO page and the renamed SPH controls (**STPS / WDTH / TYPE / SLOP / POS**; three POS knobs for the wavetables). Upstream hardware-passed 2026-09-17 (dnfw's `lfo-waves`/`lfo-waves2`); FrankenDN2 places the hardware-passed blob byte-identical (Approach A) on the R028 base via the six-extent copier. | [dnfw](https://github.com/angellinares/dn2_firmware_explore) |
-| **switchfix** | The sample-to-native switch display fix: after switching from a sample-based Machine to a native one (e.g. ONESHOT → FM TONE), the parameter page stays on screen — before the fix it went blank and returned only after a page round trip (e.g. FILTR → SYN). Non-sample-to-native switches keep stock behavior exactly. | FrankenDN2 original · emulator-proven |
+| **switchfix** | The sample-to-native switch display fix: after switching from a sample-based Machine to a native one (e.g. ONESHOT → FM TONE), the parameter page stays on screen — before the fix it went blank and returned only after a page round trip (e.g. FILTR → SYN) — while stock's two-press machine-menu flow (first press commits, second dismisses) is preserved. Non-sample-to-native switches keep stock behavior exactly. | FrankenDN2 original · hardware-confirmed 2027-01-01 |
 
 The "byte-identical" placement carries the record's two documented deltas:
 the 168 B sanctioned parameter-table fill bakes and the one-byte getShortName
@@ -71,8 +70,8 @@ byte-for-byte against its committed manifest.
 | **V1.2** | [v1.2.json](releases/v1.2.json) | hardware-confirmed 2026-12-28 · preferred recovery medium |
 | **V1.3** | [v1.3.json](releases/v1.3.json) | hardware-confirmed 2026-12-29 · superseded by V1.4 · preferred recovery medium |
 | **V1.4** | [v1.4.json](releases/v1.4.json) | hardware-confirmed 2026-12-30 · superseded by V1.5 · preferred recovery medium · the p-lock fix (`plockfix`: V1.3 minus the sampfix Fix A busy-clear) · [protocol](docs/releases/v1.4-hardware-protocol.md) |
-| **V1.5** | [v1.5.json](releases/v1.5.json) | **current release** · default `--target` · hardware-confirmed 2026-12-31 · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · [protocol](docs/releases/v1.5-hardware-protocol.md) |
-| **V1.6** | [v1.6.json](releases/v1.6.json) | **rc** · hardware confirmation pending · V1.5 + switchfix (the sample-to-native machine-switch display fix) · recovery medium: V1.5 · [protocol](docs/releases/v1.6-hardware-protocol.md) |
+| **V1.5** | [v1.5.json](releases/v1.5.json) | hardware-confirmed 2026-12-31 · superseded by V1.6 · preferred recovery medium · V1.4 + lfowaves (dnfw's LFO-waves mod: seven new LFO waveforms + three default wavetables) · [protocol](docs/releases/v1.5-hardware-protocol.md) |
+| **V1.6** | [v1.6.json](releases/v1.6.json) | **current release** · default `--target` · hardware-confirmed 2027-01-01 · V1.5 + switchfix (the sample-to-native machine-switch display fix) · [protocol](docs/releases/v1.6-hardware-protocol.md) |
 
 > [!IMPORTANT]
 > **USB audio is untested for heavy or long term work on the current releases.** Please report bugs or fixes.
@@ -117,9 +116,8 @@ playable samples through Transfer after installation.
 1. Back up projects, Sounds and samples. Keep the official DN2 recovery OS.
 2. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/), select
    your official **DN2 OS 1.11** and **DT2 OS 1.16** files (the site selects
-   the newest release by default — V1.6, the rc; V1.5 stays the
-   hardware-confirmed recommendation), choose **Build firmware**, then
-   download the verified **V1.5** `.syx`.
+   the newest release by default — V1.6), choose **Build firmware**, then
+   download the verified **V1.6** `.syx`.
 3. Install that file with Elektron Transfer using its OS update workflow.
    Let installation finish, then boot the DN2 into normal playing mode.
 4. If sample uploads already work, skip formatting. If sample storage needs
