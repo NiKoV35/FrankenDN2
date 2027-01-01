@@ -91,9 +91,10 @@ HOOK_VA = 0x467F0000
 
 # The frame site: 0x4002E4EE -- the UI loop's presentation adapter
 # FUN_4002E4EE (dereferences its argument, tail-branches to the presenter
-# FUN_4002E322; fires every UI frame). The deferred completion runs here:
+# FUN_4002E322; fires every UI frame). The deferred reload runs here:
 # the trampoline's frame hook checks the pending flag and -- when set by
-# an s2n switch -- runs the mark+prune AFTER the graft's refresh+notify.
+# an s2n switch -- waits until the snapshot entry has left the list, then
+# fires the stock vtable[6] reload on the new current entry.
 # Site redirect 2027-01-01: the original candidate FUN_401250D0
 # (0x401250D0) is never called in the UI flow (probe_sites: FRAME=0
 # across every phase; its only xref is a callback-table DATA entry).

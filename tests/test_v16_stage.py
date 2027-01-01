@@ -1,11 +1,11 @@
 """V1.6 stage contracts -- the V1.5 set + switchfix (the sample-to-native
 machine-switch display fix: two 6-byte retargets -- the setter's change
 branch at 0x4004CC9A onto the chunk-RAM setter hook (on sample->native it
-arms a pending flag and tail-jumps the R028 graft unchanged) and the UI
-loop's presentation adapter at 0x4002E4EE onto the frame hook's trampoline
-(a jmp, not a jsr -- see test_switchfix_edit_and_blob)
-(the deferred mark+prune completion, on the next frame after the graft's
-refresh+notify), stamp V1.6).
+snapshots the current page-view entry, arms a pending flag and tail-jumps
+the R028 graft unchanged) and the UI loop's presentation adapter at
+0x4002E4EE onto the frame hook's trampoline (a jmp, not a jsr -- see
+test_switchfix_edit_and_blob) (the deferred vtable[6] reload, fired on the
+first frame after the snapshot entry has left the list), stamp V1.6).
 
 Synthetic class (always runs): argument-refusal paths of
 ``build(v16=True, ...)``, including the v11/v12/v13/v14/v15 pairwise
@@ -96,7 +96,7 @@ HOOK_VA = 0x467F0000
 # The frame site (redirect 2027-01-01): the UI loop's presentation adapter
 # FUN_4002E4EE at 0x4002E4EE -- its first two instructions (6 bytes) are
 # replaced with a JMP onto the chunk-RAM trampoline, which runs the frame
-# hook (the deferred mark+prune completion) and replays them. A jmp, not a
+# hook (the deferred vtable[6] reload) and replays them. A jmp, not a
 # jsr: the trampoline reads (0x4,SP) and ends in `jmp FRAME_RET`, so it must
 # be entered without pushing a return address. The original
 # candidate FUN_401250D0 (0x401250D0) is dead in the UI flow (probe_sites:

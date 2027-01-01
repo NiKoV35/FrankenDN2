@@ -77,8 +77,11 @@ exclusive.
 
 ``--v1.6`` builds V1.6 = the V1.5 set followed by ``specs_v16`` switchfix --
 the sample-to-native machine-switch display fix (one 6-byte jsr retarget of
-the setter's change branch at 0x4004CC9A onto a chunk-RAM hook that replays
-the stock page-list prune before the refresh), stamp ``V1.6``. The chunk span
+the setter's change branch at 0x4004CC9A onto a chunk-RAM hook that
+snapshots the current page-view entry at the switch and, once the machine
+menu has left the list, reloads the new current entry's parameters with the
+stock vtable[6] call -- stock's two-press menu flow preserved), stamp
+``V1.6``. The chunk span
 grows to ``0x46780000..0x467FFFFF`` (seven extents). ``--mods``/``--proof-zone``
 are refused under ``--v1.6``; ``--v1.1``--``--v1.6`` are pairwise mutually
 exclusive.
@@ -551,8 +554,10 @@ def main(argv=None):
                         help='V1.6 build: the V1.5 set + switchfix '
                              "(specs_v16, the sample-to-native machine-switch "
                              "display fix -- one jsr retarget of the setter's "
-                             'change branch + a chunk-RAM hook replaying the '
-                             'stock page-list prune; seven chunk extents over '
+                             'change branch + a chunk-RAM hook that snapshots '
+                             'the current entry at the switch and reloads the '
+                             'new current entry once the menu has left; '
+                             'seven chunk extents over '
                              '0x46780000..0x467FFFFF), stamp V1.6')
     args = parser.parse_args(argv)
     build(args.parent, args.out, mods=args.mods, proof_zone=args.proof_zone,

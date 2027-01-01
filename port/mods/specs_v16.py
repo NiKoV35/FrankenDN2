@@ -5,8 +5,10 @@ Same pin discipline as ``specs.py`` (the vendored dnfw loader),
 through a pin check, so a drifted or tampered spec can never reach the
 patch stage. The provenance: switchfix is frankendn2-original -- our own
 hook, the sample->native machine-switch display fix (the machine setter's
-change path replays the stock page-list prune at switch time; root cause
-pinned in Ghidra + the emulator 2026-12-31, design
+change path snapshots the current page-view entry at the switch and, once
+the machine menu has left the list, reloads the new current entry's
+parameters with the stock vtable[6] call; root cause pinned in Ghidra +
+the emulator 2026-12-31, design
 docs/superpowers/specs/2026-12-31-v1.6-switching-machines-design.md) --
 generated deterministically by ``port/mods/src/switchfix/build.py`` and
 pinned in ``specs_v16/SOURCE.json`` the moment it lands; a spec without a
