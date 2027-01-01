@@ -9,9 +9,10 @@ the sources section must tell the same story as ``THIRD_PARTY.md`` and
 the spec's verified donor list, pinned by ``tests/test_site_data.py``).
 No firmware, no network, no toolchain; deterministic output (sorted keys
 inside entries, fixed top-level order). The dropdown carries V1.5 and
-V1.6 (owner website pattern, settled for V1.6 on 2026-12-31 --
-``SELECTABLE``: the newest rc joins, the previous stays listed first as
-the current hardware-confirmed release); their panels are the curated
+V1.6 (owner website pattern, settled for V1.6 on 2026-12-31 and
+confirmed 2027-01-01 -- ``SELECTABLE``: the confirmed release stays
+listed last -- the site's default -- the superseded predecessor first);
+their panels are the curated
 ``PANELS`` entries mirroring the README's "What's in V1.6" table (owner
 rule 2026-12-31: the README keeps one current-release "What's in" section
 listing everything the release carries -- the older rows live inside it).
@@ -34,10 +35,11 @@ BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
 # 2026-12-31: the newest rc joins the dropdown, the previous stays listed
 # first as the current hardware-confirmed release -- V1.5 first, V1.6 the
 # rc; V1.4 leaves per the replace-pattern of 2026-12-30, "replace the V1.3
-# with V1.4 on the website"). V1.5 is the hardware-confirmed current
-# release; app.js picks the last entry as the default selection, so the
-# site defaults to the V1.6 rc until the owner's hardware confirmation
-# (the default build target stays V1.5 until then). The other V1.x
+# with V1.4 on the website"). V1.6 was confirmed on hardware 2027-01-01
+# (the 2-click switchfix trial); app.js picks the last entry as the
+# default selection, so the site defaults to V1.6 -- the hardware-
+# confirmed release -- and the default build target is V1.6 too (switched
+# with the owner's confirmation, the cdc99e1 pattern). The other V1.x
 # manifests stay committed and their recipes stay staged (build_site.py);
 # re-enabling one is adding its id here and giving it a PANELS entry.
 SELECTABLE = ('V1.5', 'V1.6')
@@ -52,16 +54,17 @@ LABELS = {}
 # CONFIRMED 2026-12-28"); V1.3 -- hardware-confirmed 2026-12-29,
 # superseded by V1.4; V1.4 -- hardware-confirmed 2026-12-30, superseded
 # by V1.5; V1.5 -- hardware-confirmed 2026-12-31 (the owner's exact
-# wording: "everything is now ok with lfowaves"), superseded by the V1.6
-# rc; V1.6 -- status 'rc', hardware confirmation pending.
+# wording: "everything is now ok with lfowaves"), superseded by V1.6;
+# V1.6 -- hardware-confirmed 2027-01-01 (the owner's confirmation of the
+# 2-click switchfix trial: "hradware confirmed" [sic, verbatim]).
 STATUS = {
     'V1.0': 'rc · hardware confirmation pending',
     'V1.1': 'hardware-confirmed 2026-12-28',
     'V1.2': 'hardware-confirmed 2026-12-28',
     'V1.3': 'hardware-confirmed 2026-12-29 · superseded by V1.4',
     'V1.4': 'hardware-confirmed 2026-12-30 · superseded by V1.5',
-    'V1.5': 'hardware-confirmed 2026-12-31 · superseded by V1.6 (rc)',
-    'V1.6': 'rc · hardware confirmation pending',
+    'V1.5': 'hardware-confirmed 2026-12-31 · superseded by V1.6',
+    'V1.6': 'hardware-confirmed 2027-01-01',
 }
 # Feature-panel source tags. A mod row's tag is a web/donors.json name
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage

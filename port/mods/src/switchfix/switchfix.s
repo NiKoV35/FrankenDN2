@@ -45,14 +45,19 @@
  * The fire context is trial v2's proven one: the adapter's frame context,
  * the list lock NOT held (the dismiss path's own rebuild has returned),
  * current = the parameter view, direct vtable[6] call. The vtable[6]
- * chain takes the list lock 5x (the MUT path FUN_4011D71E) -- in the
- * emulator that re-entrancy hangs the UI task (trial v2's finding,
- * probe_hang_where ring: FRAMEHOOK->VT6->VT5->MUT#1..#5 -> silence); on
- * hardware trial v2 ran clean (owner retest 2027-01-01: no freeze,
- * parameters loaded) -- the emulator hang does not reproduce there, so
- * this variant is hardware-verified, not emulator-verified (owner
- * accepted: the emulator cannot confirm the content load either way).
- * The emulator still gates boot + UI-alive + hook-fire.
+ * chain takes the list lock 5x (the MUT path FUN_4011D71E); fired
+ * MID-mutation (trial v2: right after our own prune, in the same hook
+ * invocation) that re-entrancy hangs the UI task in the emulator
+ * (probe_hang_where ring: FRAMEHOOK->VT6->VT5->MUT#1..#5 -> silence).
+ * This variant fires on a LATER frame, in a quiescent context (stock's
+ * dismiss completion has fully returned), and the chain completes: the
+ * emulator A/B (probe_second_yes, ~/IA/build/v16-trial3) verifies BOTH
+ * halves -- after YES#1 the menu stays current (n=8, stock-identical;
+ * the 2-click flow preserved), and after YES#2 the drawn frame is
+ * BYTE-IDENTICAL to the round-trip recovery reference (stock control:
+ * the 524 B blank signature) = the content loaded, with the UI alive
+ * after the fire. The owner hardware-confirmed the 2-click flow and the
+ * parameter load on the unit 2027-01-01 (trial 3).
  *
  * Known limits (ruled, not oversights):
  *   - A sample->native switch with NO menu flow snapshots whatever is
@@ -134,7 +139,8 @@
  * v2 961c2d29 -- content fixed on hardware, but the prune collapsed
  * stock's 2-YES flow to 1 click) -> this 2-click variant (owner ruling
  * 2027-01-01: separate the content load from the menu dismissal -- the
- * menu stays until YES#2, the reload waits for it to leave). */
+ * menu stays until YES#2, the reload waits for it to leave),
+ * HARDWARE-CONFIRMED 2027-01-01 (trial 3, 232 B blob bd6cde37...). */
 	.equ PARENT,   0x44670630	/* page-view list parent singleton    */
 	.equ SENTINEL, PARENT + 0x14	/* list sentinel = head field's address */
 	.equ CUR_NODE, PARENT + 0x1C	/* current-node field (absolute read) */

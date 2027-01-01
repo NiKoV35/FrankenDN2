@@ -7,9 +7,9 @@ committed pin for the lineage/method/toolchain donors the plan assigns no
 ``THIRD_PARTY.md`` entry to (armio, digiemu, dn2mk2-firmware, binutils).
 Everything the generator
 emits is pinned here: the exact build-id order (V1.5 and V1.6 -- the
-owner's website pattern, settled for V1.6 on 2026-12-31: the newest rc
-joins the dropdown, the previous stays listed first as the current
-hardware-confirmed release), the identity strings, the per-release
+owner's website pattern, settled for V1.6 on 2026-12-31 and confirmed
+2027-01-01: the confirmed release stays listed last -- the site's
+default -- the superseded predecessor first), the identity strings, the per-release
 status/label mapping, the V1.5 and V1.6 panel rows and their source-tag
 resolution (donor names in ``web/donors.json`` or ``SOURCE_TAGS`` stage
 labels), the per-build ``added`` fields (the "Added in this release" block,
@@ -35,9 +35,11 @@ DESIGN_SPEC = (ROOT / 'docs/superpowers/specs/'
 
 # The selectable releases (owner website pattern, settled for V1.6 on
 # 2026-12-31: the newest rc joins the dropdown, the previous stays listed
-# first as the current hardware-confirmed release -- V1.5 first, V1.6 the
-# rc; V1.4 leaves per the replace-pattern of 2026-12-30). The generator's
-# SELECTABLE tuple is the switch.
+# first; V1.4 leaves per the replace-pattern of 2026-12-30). V1.6 was
+# confirmed on hardware 2027-01-01 (the 2-click switchfix trial); the
+# confirmed release stays listed last -- app.js picks the last entry as
+# the default -- so the order is unchanged and the status wording leads.
+# The generator's SELECTABLE tuple is the switch.
 BUILDS = ('V1.5', 'V1.6')
 LABELS = {'V1.5': 'V1.5', 'V1.6': 'V1.6'}
 # The base rows every V1.x panel carries: eight base capabilities then the
@@ -81,9 +83,10 @@ def _site_data():
 
 class SiteDataTests(unittest.TestCase):
     def test_build_ids_exact_order(self):
-        # No R0xx in the site dropdown; V1.5 (current, hardware-confirmed)
-        # and V1.6 (rc) are the selectable releases (owner website pattern,
-        # settled for V1.6 on 2026-12-31).
+        # No R0xx in the site dropdown; V1.5 (superseded) and V1.6
+        # (current, hardware-confirmed 2027-01-01) are the selectable
+        # releases (owner website pattern, settled for V1.6 on
+        # 2026-12-31, confirmed 2027-01-01).
         self.assertEqual([b['id'] for b in _site_data()['builds']], list(BUILDS))
 
     def test_build_labels(self):
@@ -100,18 +103,19 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(list(data.keys()), list(TOP_LEVEL_KEYS))
 
     def test_v15_status_line(self):
-        # The exact status string for the hardware-confirmed predecessor
-        # (owner hardware-confirmed V1.5 on 2026-12-31: "everything is now
-        # ok with lfowaves"; the V1.6 rc joined the dropdown the same day).
+        # The exact status string for the superseded predecessor (owner
+        # hardware-confirmed V1.5 on 2026-12-31: "everything is now ok
+        # with lfowaves"; superseded by the hardware-confirmed V1.6).
         v15 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.5')
         self.assertEqual(v15['status'],
-                         'hardware-confirmed 2026-12-31 · superseded by V1.6 (rc)')
+                         'hardware-confirmed 2026-12-31 · superseded by V1.6')
 
     def test_v16_status_line(self):
-        # The exact status string for the rc (hardware confirmation pending;
-        # the default build target stays V1.5 until the owner confirms).
+        # The exact status string for the confirmed release (owner
+        # hardware-confirmed the 2-click switchfix trial on 2027-01-01;
+        # the default build target is V1.6 since).
         v16 = next(b for b in _site_data()['builds'] if b['id'] == 'V1.6')
-        self.assertEqual(v16['status'], 'rc · hardware confirmation pending')
+        self.assertEqual(v16['status'], 'hardware-confirmed 2027-01-01')
 
     def test_v15_panel_rows_and_tags(self):
         # The V1.5 panel mirrors the README's "What's in" table: the V1.4

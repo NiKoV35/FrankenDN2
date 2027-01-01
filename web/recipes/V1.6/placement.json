@@ -40,8 +40,8 @@
     {
       "id": "switchfix",
       "va": "0x403ac784",
-      "bytes": 220,
-      "sha256": "228811a2261d2d756fe4c9596654a7d0ed638e284e40f3abd766d923e17ec6eb"
+      "bytes": 232,
+      "sha256": "bd6cde3763427f8ddf60a8665d0c8889e62b69a5ab7c7564cb58e7fbdb7ef40f"
     }
   ],
   "helpers": [
