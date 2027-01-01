@@ -2,7 +2,7 @@
 
 **FrankenDN2 ports the Digitakt II's sampler workflow and more to the Elektron Digitone
 II, it was built for personal use and to have a controlled mod project at hand: six sample Machines, recording and resampling, and 42-channel USB audio,
-alongside the DN2's stock synth Machines, custom and selected community mods — rebuilt from your own official OS files.**
+alongside the DN2's stock synth Machines, custom and selected community mods — rebuilt from your own official OS files, or built right in your browser with the [FrankenDN2 browser patcher](https://nikov35.github.io/FrankenDN2/) — no toolchain needed.**
 
 FrankenDN2 is our own port and build chain; the upstream research and tooling
 it derives from is credited under [Credits and licence](#credits-and-licence).
