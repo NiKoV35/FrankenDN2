@@ -13,12 +13,12 @@
     }
   },
   "outputs": {
-    "main_sha256": "f62e80ea342002bdb372bd74ad9dd2415d053b9c2009fc912a3df5fa561cbe0f",
-    "expanded_main_sha256": "55b37281d221264fee15f328473d8c7b9d21aa0877cca01ffbedc8071b0708a6",
+    "main_sha256": "450ecea1fe7ef7d60d6ae12bf6e803f2518a337b986f0565a0fdb275884cfe32",
+    "expanded_main_sha256": "eabacd7c1e9ade74ef11ad1543f846c51612cc6cf15ee8f713863a2d6b4b3785",
     "runtime_sha256": "d2e56cd3ea85f0b3d5cec99ecbe53833f24fd4a59ca8c6d28f1153389d801942",
     "dsp_sha256": "ae315fc0fed651bd7f42cd130aeee0550a9ebe6ce24f813e6f1aa0a3f177e39f",
-    "sysex_sha256": "f678e3edcad472e8d4af8e82c2080dacd49afa62faa34c47f0ce8a2959ace69b",
-    "sysex_bytes": 2587808,
+    "sysex_sha256": "961c2d2903964ccf2e216e77d01b78e7fb01b1f77bb0b0aeb7e111d2c4de9a8c",
+    "sysex_bytes": 2587936,
     "sysex_name": "V1.6.syx"
   }
 }
