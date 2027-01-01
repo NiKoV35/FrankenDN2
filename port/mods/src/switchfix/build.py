@@ -3,22 +3,51 @@
 
 Assembles ``switchfix.s`` (the V1.6 sample->native machine-switch display
 fix hook) with the repo-pinned m68k binutils, links it at the free 64 K
-chunk slot ``0x467F0000``, verifies the result hard, retargets the
-machine setter's change-path call, and writes the stage spec
-``port/mods/specs_v16/switchfix.json`` plus its ``SOURCE.json`` pin.
+chunk slot ``0x467F0000``, verifies the result hard, retargets the two
+edit sites, and writes the stage spec ``port/mods/specs_v16/switchfix.json``
+plus its ``SOURCE.json`` pin.
 
 The stock is the R028 stage parent's expanded projection -- the working
-image the stage applies to (sha pinned below). The parent's machine
-setter (FUN_4004CC08) enters the R028 sampler_machine_persist graft at
-0x4004CC9A (jsr 0x47ACFD68); the spec replaces that jsr's target with
-the hook, which on a sample->native switch (old>=5, new<5) marks the
-stale current page-list entry removable (entry+0x30 := 1) and runs the
-stock prune FUN_4011DA00(0x44670630) -- the page round-trip recovery
-replayed at switch time -- then tail-jumps to the graft, which runs the
-stock change path (refresh + notify) unchanged. (The design doc's
-0x4004CCA6 site is dead code on the parent -- the graft consumes cc9a's
-return address and never falls through -- and its bsr encoding is out
-of range; Task 1 Ruling 3.)
+image the stage applies to (sha pinned below). Two edit sites, both
+detours into the chunk at 0x467F0000 -- site 1 a jsr to the setter hook
+(BASE), site 2 a jmp to the frame hook's trampoline:
+
+1. the machine setter (FUN_4004CC08) enters the R028
+   sampler_machine_persist graft at 0x4004CC9A (jsr 0x47ACFD68); the
+   spec replaces that jsr's target with the setter hook, which on a
+   sample->native switch (old>=5, new<5) sets a pending flag (one word
+   in the chunk's .data, zero at boot, copier-restored) and tail-jumps
+   to the graft, which runs the stock change path (refresh + notify)
+   unchanged. (The design doc's 0x4004CCA6 site is dead code on the
+   parent -- the graft consumes cc9a's return address and never falls
+   through -- and its bsr encoding is out of range; Task 1 Ruling 3.)
+2. the UI loop's presentation adapter FUN_4002E4EE at 0x4002E4EE -- a
+   thunk that dereferences its argument and tail-branches to the
+   presenter FUN_4002E322; the spec replaces its first two instructions
+   (movea.l (0x4,SP),A0 + movea.l (A0),A0 -- 6 bytes, exactly a jmp's
+   width) with a jmp to the hook's trampoline, which replays both and
+   jumps into the adapter at 0x4002E4F4. (A jmp, not a jsr: the
+   trampoline reads (0x4,SP) and ends in `jmp FRAME_RET`, so it must be
+   entered without pushing a return address -- a jsr would shift the
+   stack the replay depends on, the 2027-01-01 boot-hang root cause.)
+   The trampoline runs the frame
+   hook first: every UI frame, if the pending flag is set, it clears it
+   (belt-and-braces guard) and runs the mark+prune on the page-view
+   list -- now AFTER the graft's refresh+notify, so the completion
+   repaints from ready view state. (Site redirect 2027-01-01: the
+   original candidate FUN_401250D0 at 0x401250D0 is never called in the
+   UI flow -- probe_sites counts FRAME=0 across every phase; its only
+   xref is a callback-table DATA entry -- while the adapter fires every
+   frame.)
+
+This is the mechanism REVISED 2027-01-01 after the Task-11 twin test
+showed the shipped prune-at-switch-time hook leaves the page PARTIAL:
+the stock page completion is MUTATION-driven, and the early prune
+steals the mutation the completion needs to fire (root cause pinned by
+~/IA/build/v16-debug/probe_trace_completion.py / probe_trace_draw.py /
+probe_objid.py / probe_trigger.py; the owner approved the deferred
+mechanism -- ~/IA/build/v16-debug/
+MECHANISM-REVISION-v1.6-switchfix.md).
 
 The checks, in the order they run:
 
@@ -36,13 +65,15 @@ The checks, in the order they run:
    (the chunk loader does not zero it), and the blob is non-empty and
    at most 4096 B;
 4. no FPU instruction anywhere in the blob;
-5. the blob disassembles to the same (byte-length, mnemonic) sequence
-   under BOTH objdump decoders -- the repo-pinned ``.toolchain`` 2.43.1
-   and the PATH one (the standing two-decoder lesson) -- with full
-   contiguous coverage under the ``m68k:cfv4e`` machine model; the
-   first instruction is the hook's first (``cmpil``, the condition
-   test -- the plan's ``moveq`` expected the pre-ruling hook shape);
-6. the edit replaces exactly as long as the stock it replaces (apply's
+5. the blob's TEXT disassembles to the same (byte-length, mnemonic)
+   sequence under BOTH objdump decoders -- the repo-pinned
+   ``.toolchain`` 2.43.1 and the PATH one (the standing two-decoder
+   lesson) -- with full contiguous coverage under the ``m68k:cfv4e``
+   machine model; the first instruction is the hook's first
+   (``cmpil``, the condition test); the trailing ``.data`` word
+   (the pending flag) is verified zero-filled in the image (the
+   copier-restored zero the flag must boot at);
+6. each edit replaces exactly as long as the stock it replaces (apply's
    rule).
 
 ``--check`` rebuilds and compares against the spec already on disk
@@ -77,20 +108,67 @@ SPECS_DIR = REPO / 'port' / 'mods' / 'specs_v16'
 BIN = REPO / '.toolchain' / 'bin'
 ASM = HERE / 'switchfix.s'
 HOOK = 'switchfix_hook'
+TRAMPOLINE = 'switchfix_trampoline'
 
-# The edit site: the machine setter FUN_4004CC08's change path enters the
-# R028 sampler_machine_persist graft here (Task 1 Ruling 3 -- the design's
-# 0x4004CCA6 site is dead code on the parent). (va, stock hex, what).
-SITE = (0x4004CC9A, '4eb947acfd68',
-        "switchfix: machine-setter change path (0x4004CC9A) jsr 0x47ACFD68 "
-        "(R028 sampler_machine_persist graft) -> jsr switchfix_hook "
-        "(0x467F0000) -- on a sample->native switch (old>=5, new<5) mark "
-        "the stale current page-list entry removable (entry+0x30:=1) and "
-        "run the stock prune FUN_4011DA00(0x44670630), the page round-trip "
-        "recovery replayed at switch time, then tail-jmp to the graft, "
-        "which runs the stock change path (refresh + notify) unchanged; "
-        "every guard mismatch and every other switch direction falls "
-        "straight through to the graft")
+# Contiguous linker script (the cbuild pattern): .text then .data from BASE,
+# so the blob is one contiguous image the copier delivers (the .data word --
+# the pending flag -- is zero at boot, restored by the copier every boot).
+LINKER_SCRIPT = f"""\
+SECTIONS
+{{
+  . = {BASE:#010x};
+  .text : {{ KEEP(*(.text.entry)) *(.text .text.*) }}
+  .data : ALIGN(4) {{ *(.data .data.*) }}
+  . = ALIGN(4);
+  __image_end = .;
+  .end_text : {{ *(.end_text) }}
+  /DISCARD/ : {{ *(.comment) *(.note*) *(.eh_frame*) *(.gnu*) }}
+}}
+"""
+
+# The edit sites (va, stock hex, target symbol, what-template):
+#   1. the machine setter FUN_4004CC08's change path (0x4004CC9A) enters the
+#      R028 sampler_machine_persist graft -- retargeted to the setter hook,
+#      which on s2n arms the pending flag and tail-jumps to the graft;
+#   2. the UI loop's presentation adapter FUN_4002E4EE (0x4002E4EE, a thunk
+#      that dereferences its argument and tail-branches to the presenter
+#      FUN_4002E322) -- retargeted to the frame hook's trampoline, which on
+#      the next frame runs the deferred mark+prune (after the graft's
+#      refresh+notify). The original candidate FUN_401250D0 (0x401250D0) is
+#      dead in the UI flow (probe_sites: FRAME=0 across every phase; its
+#      only xref is a callback-table DATA entry) -- redirect 2027-01-01.
+# The detour target is the LINKED address of the site's target symbol,
+# never a typed constant: the setter site -> switchfix_hook (BASE by
+# construction), the frame site -> switchfix_trampoline (wherever the
+# linker places it). The 5th field is the detour opcode: site 1 is a jsr
+# (4eb9 -- the setter hook tail-jumps the graft, consuming the call), site
+# 2 is a JMP (4ef9 -- the trampoline replays the adapter's (0x4,SP)-reading
+# prologue and ends in `jmp FRAME_RET`, so it must be entered without
+# pushing a return address; a jsr would shift the stack the replay depends
+# on -- the 2027-01-01 boot-hang root cause).
+SITES = [
+    (0x4004CC9A, '4eb947acfd68', HOOK,
+     "switchfix: machine-setter change path (0x4004CC9A) jsr 0x47ACFD68 "
+     "(R028 sampler_machine_persist graft) -> jsr switchfix_hook "
+     "({target:#010x}) -- on a sample->native switch (old>=5, new<5) set "
+     "the pending flag and tail-jmp to the graft, which runs the stock "
+     "change path (refresh + notify) unchanged; every guard mismatch and "
+     "every other switch direction falls straight through to the graft",
+     '4eb9'),
+    (0x4002E4EE, '206f00042050', TRAMPOLINE,
+     "switchfix: UI-loop presentation adapter FUN_4002E4EE entry "
+     "(0x4002E4EE, movea.l (0x4,SP),A0 + movea.l (A0),A0; the thunk "
+     "tail-branches to the presenter FUN_4002E322) -> jmp "
+     "switchfix_trampoline ({target:#010x}) -- every UI frame, if the "
+     "pending flag is set (an s2n switch armed it), clear it and run the "
+     "mark+prune on the page-view list (FUN_4011DA00(0x44670630)) AFTER "
+     "the graft's refresh+notify, so the completion repaints from ready "
+     "view state; the completion's own rebuild calls the presenter "
+     "directly, never through this adapter, so it cannot re-enter; the "
+     "trampoline replays the two displaced instructions and jumps into "
+     "the adapter (a jmp, not a jsr -- see the SITES note above)",
+     '4ef9'),
+]
 
 # The p-lock-fix non-regression pins, in plockfix.json's own order. The
 # tails' post-plockfix value equals the parent's stock bytes (plockfix
@@ -148,12 +226,13 @@ def verify_stock() -> tuple[bytes, list[dict]]:
             refuse(f'0x{va:08X} is outside the parent image')
         return data[off:off + n]
 
-    # The edit site: the parent's live graft jsr (base-drift detection).
-    site_va, site_stock, _ = SITE
-    want = bytes.fromhex(site_stock)
-    got = parent(site_va, len(want))
-    if got != want:
-        refuse(f'site 0x{site_va:08X}: want {site_stock}, got {got.hex()}')
+    # The edit sites: the parent's live graft jsr + the presentation
+    # adapter's first two instructions (base-drift detection).
+    for site_va, site_stock, *_rest in SITES:
+        want = bytes.fromhex(site_stock)
+        got = parent(site_va, len(want))
+        if got != want:
+            refuse(f'site 0x{site_va:08X}: want {site_stock}, got {got.hex()}')
 
     plockfix = _pinned_spec(REPO / 'port' / 'mods' / 'specs_v14', 'plockfix.json')
     sampfix = _pinned_spec(REPO / 'port' / 'mods' / 'specs_v11', 'sampfix.json')
@@ -161,7 +240,7 @@ def verify_stock() -> tuple[bytes, list[dict]]:
     p_edits = {e['va']: e for e in plockfix['edits']}
     s_edits = {e['va']: e for e in sampfix['edits']}
 
-    guards = [{'va': site_va, 'bytes': site_stock}]
+    guards = [{'va': va, 'bytes': stock} for va, stock, *_rest in SITES]
     # The three defer tails: the parent's stock bytes must equal plockfix's
     # `new` (the revert-to-stock plockfix performs); that value is what we
     # pin, so a drifted tail can never become a pinned spec.
@@ -189,18 +268,21 @@ def verify_stock() -> tuple[bytes, list[dict]]:
     return data, guards
 
 
-def disasm_sequence(objdump: str, blob: bytes) -> tuple[list[tuple[int, str]], int]:
-    """Linear-disassemble the blob; -> ([(byte_len, mnemonic)] per line,
-    bytes covered).
+def disasm_sequence(objdump: str, blob: bytes,
+                    text_size: int) -> tuple[list[tuple[int, str]], int]:
+    """Linear-disassemble the blob's TEXT; -> ([(byte_len, mnemonic)] per
+    line, bytes covered).
 
     The machine model is ``m68k:cfv4e`` (the model both decoders and the
     digikit core agree on for the V4e instructions the hook uses). The
     decoders are compared on (length, mnemonic) only -- operand formatting
     differs between binutils versions, the instruction stream must not.
 
-    Coverage: the whole blob must disassemble contiguously (no gaps, no
-    skips -- 0x0000 is an illegal m68k instruction and the hand-asmed
-    hook never emits it as code).
+    Coverage: the TEXT (the first ``text_size`` bytes) must disassemble
+    contiguously (no gaps, no skips -- 0x0000 is an illegal m68k
+    instruction and the hand-asmed hook never emits it as code). The
+    zero-filled ``.data`` after the text is a run of zeros objdump skips
+    with ``...``; it is verified zero separately, not disassembled.
     """
     with tempfile.TemporaryDirectory(prefix='switchfix_') as tmp:
         f = Path(tmp) / 'blob.bin'
@@ -230,28 +312,47 @@ def disasm_sequence(objdump: str, blob: bytes) -> tuple[list[tuple[int, str]], i
                    f'(expected 0x{expected:08X})')
         out.append((nb, m.group(3).lower()))
         expected += nb
+    if expected - BASE < text_size:
+        refuse(f'{objdump}: disassembly covers {expected - BASE} B, text alone '
+               f'is {text_size} B')
     return out, expected - BASE
 
 
-def assemble() -> bytes:
-    """Assemble + link switchfix.s at BASE; -> the .text blob."""
+def assemble() -> tuple[bytes, int, dict]:
+    """Assemble + link switchfix.s at BASE; -> (contiguous image blob,
+    text_size, link symbols) -- the .data pending-flag word is zero-filled
+    and the copier restores it every boot.
+
+    Link is the cbuild-proven path (gcc, not plain ld): the m68k binutils
+    ld invoked directly produces an ELF whose symbol table nm cannot read
+    (verified 2027-01-01: `nm` and `readelf -s` both empty), while gcc's
+    -Wl,--undefined= entries keep the symbols readable. Same flags cbuild
+    uses (port/tools/dnfw/src/dnfw/patch/cbuild.py)."""
     if not ASM.exists():
         refuse(f'hook source not found: {ASM}')
+    gcc = shutil.which('m68k-linux-gnu-gcc')
+    if gcc is None:
+        refuse('m68k-linux-gnu-gcc not found on PATH (the cbuild link path)')
     with tempfile.TemporaryDirectory(prefix='switchfix_') as tmp:
         t = Path(tmp)
-        obj, elf, blobp = t / 'switchfix.o', t / 'switchfix.elf', t / 'switchfix.bin'
+        obj, elf, ldscript = t / 'switchfix.o', t / 'switchfix.elf', t / 'sw.lds'
+        ldscript.write_text(LINKER_SCRIPT)
         r = subprocess.run([str(BIN / 'm68k-linux-gnu-as'), '-mcpu=5475',
                             str(ASM), '-o', str(obj)],
                            capture_output=True, text=True, errors='replace')
         if r.returncode:
             refuse(f'as failed: {r.stderr.strip()[:400]}')
-        r = subprocess.run([str(BIN / 'm68k-linux-gnu-ld'), f'-Ttext={BASE:#x}',
-                            '-e', HOOK, '-s', '-o', str(elf), str(obj)],
+        r = subprocess.run([gcc, '-mcpu=5475', '-nostdlib', '-static',
+                            '-Wl,--no-warn-rwx-segments', '-Wl,--gc-sections',
+                            f'-Wl,--undefined={HOOK}',
+                            f'-Wl,--undefined={TRAMPOLINE}',
+                            '-T', str(ldscript), str(obj), '-lgcc',
+                            '-o', str(elf)],
                            capture_output=True, text=True, errors='replace')
         if r.returncode:
-            refuse(f'ld failed (is {HOOK} defined?): {r.stderr.strip()[:400]}')
-        # The entry point is the hook's VA (the plan's `nm` route showed no
-        # symbols on this link; readelf -h is authoritative).
+            refuse(f'gcc link failed (is {HOOK} defined?): '
+                   f'{r.stderr.strip()[:400]}')
+        # The entry point is the hook's VA (readelf -h is authoritative).
         r = subprocess.run([str(BIN / 'm68k-linux-gnu-readelf'), '-h', str(elf)],
                            capture_output=True, text=True, errors='replace')
         if r.returncode:
@@ -267,31 +368,89 @@ def assemble() -> bytes:
         for ln in r.stdout.splitlines():
             if '.bss' in ln:
                 refuse(f'the link has a .bss section: {ln.strip()} -- the chunk '
-                       'loader does not zero it; the hook must stay pure code')
+                       'loader does not zero it; state must live in .data '
+                       'with an initializer (the copier restores it)')
+        # The contiguous image: from BASE to __image_end (the linker places
+        # .text then .data contiguously). objcopy the whole loadable range.
+        r = subprocess.run([str(BIN / 'm68k-linux-gnu-nm'), '--defined-only',
+                            str(elf)],
+                           capture_output=True, text=True, errors='replace')
+        if r.returncode:
+            refuse(f'nm failed: {r.stderr.strip()[:400]}')
+        # The link's symbols: __image_end bounds the blob; the hook symbols
+        # give each edit site its jsr target (the setter site -> the hook at
+        # BASE; the frame site -> the trampoline, wherever the linker placed
+        # it -- never assumed to be BASE).
+        symbols = {}
+        for ln in r.stdout.splitlines():
+            parts = ln.split()
+            if len(parts) == 3:
+                symbols[parts[2]] = int(parts[0], 16)
+        img_end = symbols.get('__image_end')
+        if img_end is None:
+            refuse('__image_end not found in the link')
+        for sym in (HOOK, TRAMPOLINE, 'switchfix_frame_hook'):
+            if sym not in symbols:
+                refuse(f'{sym} not found in the link (the blob lost a '
+                       'global?)')
+        blob_len = img_end - BASE
+        if blob_len <= 0 or blob_len > 4096:
+            refuse(f'image is {blob_len} B (must be 1..4096)')
+        # Extract the contiguous image (the cbuild pattern: objcopy -O binary
+        # -R .bss; the m68k objcopy does not support --start-address). The
+        # linker places .text then .data contiguously from BASE, so the binary
+        # output is the whole loadable image; pad to __image_end if objcopy
+        # left a short run.
         r = subprocess.run([str(BIN / 'm68k-linux-gnu-objcopy'), '-O', 'binary',
-                            '-j', '.text', str(elf), str(blobp)],
+                            '-R', '.bss', str(elf), str(t / 'raw.bin')],
                            capture_output=True, text=True, errors='replace')
         if r.returncode:
             refuse(f'objcopy failed: {r.stderr.strip()[:400]}')
-        blob = blobp.read_bytes()
+        blob = (t / 'raw.bin').read_bytes()
+        if len(blob) > blob_len:
+            refuse(f'extracted image is {len(blob)} B, past __image_end '
+                   f'({blob_len} B)')
+        blob += bytes(blob_len - len(blob))   # pad to __image_end
+        # The text size: from BASE to the start of .data (the pending-flag
+        # word). Read the .data section's address from readelf -S.
+        r = subprocess.run([str(BIN / 'm68k-linux-gnu-readelf'), '-S', str(elf)],
+                           capture_output=True, text=True, errors='replace')
+        if r.returncode:
+            refuse(f'readelf -S failed: {r.stderr.strip()[:400]}')
+        data_va = None
+        for ln in r.stdout.splitlines():
+            parts = ln.split()
+            # readelf -S line: "[  2] .data PROGBITS <addr> <off> <size> ..."
+            # -- "[  2]" splits into two tokens ('[' and '2]'), so the name
+            # is parts[2] and the Addr column is parts[4]. Match the bare
+            # section name in its own token (never .data.*).
+            if (len(parts) >= 5 and parts[2] == '.data'
+                    and parts[1].endswith(']')):
+                data_va = int(parts[4], 16)   # the Addr column
+                break
+        if data_va is None:
+            refuse('.data section not found in the link')
+        text_size = data_va - BASE
+        if text_size <= 0 or text_size >= len(blob):
+            refuse(f'text_size {text_size} out of range (blob {len(blob)} B)')
     if not blob:
         refuse('the blob is empty')
     if len(blob) > 4096:
         refuse(f'the blob is {len(blob)} B (> 4096 B chunk limit)')
-    return blob
+    return blob, text_size, symbols
 
 
-def check_blob(blob: bytes) -> list[tuple[int, str]]:
-    """Two-decoder round-trip + FPU ban; -> the shared instruction
-    sequence."""
+def check_blob(blob: bytes, text_size: int) -> list[tuple[int, str]]:
+    """Two-decoder round-trip + zero-data + FPU ban; -> the shared
+    instruction sequence."""
     toolchain_objdump = BIN / 'm68k-linux-gnu-objdump'
     path_objdump = 'm68k-linux-gnu-objdump'          # whatever PATH gives
     if not toolchain_objdump.exists():
         refuse(f'repo-pinned objdump not found: {toolchain_objdump}')
     if shutil.which(path_objdump) is None:
         refuse(f'no second objdump on PATH ({path_objdump})')
-    seq_a, cov_a = disasm_sequence(str(toolchain_objdump), blob)
-    seq_b, cov_b = disasm_sequence(path_objdump, blob)
+    seq_a, cov_a = disasm_sequence(str(toolchain_objdump), blob, text_size)
+    seq_b, cov_b = disasm_sequence(path_objdump, blob, text_size)
     if seq_a != seq_b:
         for i, (a, b) in enumerate(zip(seq_a, seq_b)):
             if a != b:
@@ -301,12 +460,17 @@ def check_blob(blob: bytes) -> list[tuple[int, str]]:
                f'{len(seq_a)} vs {len(seq_b)}')
     if cov_a != cov_b:
         refuse(f'decoders disagree on coverage: {cov_a} B vs {cov_b} B')
-    if cov_a != len(blob):
-        refuse(f'disassembly covers {cov_a} B, the blob is {len(blob)} B')
     if not seq_a or seq_a[0][1] != 'cmpil':
         refuse(f'the blob does not start at {HOOK}: first instruction '
                f'{seq_a[0][1] if seq_a else "<none>"!r}, expected cmpil '
                '(the condition test)')
+    # The .data word (the pending flag) must be zero in the image -- the
+    # copier restores it every boot.
+    data = blob[text_size:]
+    if data != bytes(len(data)):
+        refuse(f'the .data word is not zero in the image: {data.hex()} -- '
+               'the pending-flag initializer did not land as the copier '
+               'expects')
     fpu = [f'0x{BASE + sum(n for n, _ in seq_a[:i]):08X} {m}'
            for i, (_, m) in enumerate(seq_a) if m.startswith('f')]
     if fpu:
@@ -314,19 +478,30 @@ def check_blob(blob: bytes) -> list[tuple[int, str]]:
     return seq_a
 
 
-def emit_spec(blob: bytes, guards: list[dict]) -> dict:
-    site_va, site_stock, what = SITE
-    new = '4eb9' + f'{BASE:08x}'
-    if len(bytes.fromhex(new)) != len(bytes.fromhex(site_stock)):
-        refuse(f'site 0x{site_va:08X}: replacement length '
-               f'{len(bytes.fromhex(new))} != stock '
-               f'{len(bytes.fromhex(site_stock))}')
+def emit_spec(blob: bytes, guards: list[dict], symbols: dict) -> dict:
+    edits = []
+    for site_va, site_stock, target_sym, what_tmpl, opcode in SITES:
+        if target_sym not in symbols:
+            refuse(f'site 0x{site_va:08X}: link has no symbol '
+                   f'{target_sym!r} -- cannot compute the detour target')
+        target = symbols[target_sym]
+        if not (BASE <= target < BASE + len(blob)):
+            refuse(f'site 0x{site_va:08X}: target {target:#x} is outside '
+                   f'the blob [{BASE:#x}, {BASE + len(blob):#x})')
+        new = opcode + f'{target:08x}'
+        if len(bytes.fromhex(new)) != len(bytes.fromhex(site_stock)):
+            refuse(f'site 0x{site_va:08X}: replacement length '
+                   f'{len(bytes.fromhex(new))} != stock '
+                   f'{len(bytes.fromhex(site_stock))}')
+        edits.append({'va': site_va, 'stock': site_stock, 'new': new,
+                      'what': what_tmpl.format(target=target)})
+    labels = {HOOK: BASE, TRAMPOLINE: symbols[TRAMPOLINE],
+              'switchfix_frame_hook': symbols['switchfix_frame_hook']}
     return {
         'os': 'Digitone II 1.11 (R028-pinned)',
         'stock_length': STOCK_LENGTH,
-        'code': {'va': BASE, 'blob': blob.hex(), 'labels': {HOOK: BASE}},
-        'edits': [{'va': site_va, 'stock': site_stock, 'new': new,
-                   'what': what}],
+        'code': {'va': BASE, 'blob': blob.hex(), 'labels': labels},
+        'edits': edits,
         'guards': guards,
     }
 
@@ -339,9 +514,9 @@ def main() -> None:
     args = ap.parse_args()
 
     _, guards = verify_stock()
-    blob = assemble()
-    seq = check_blob(blob)
-    spec = emit_spec(blob, guards)
+    blob, text_size, symbols = assemble()
+    seq = check_blob(blob, text_size)
+    spec = emit_spec(blob, guards, symbols)
     blob_sha = hashlib.sha256(blob).hexdigest()
 
     if args.check:
@@ -355,8 +530,9 @@ def main() -> None:
             refuse(f'--check: rebuilt spec differs from disk in: '
                    f'{", ".join(diffs)}')
         print(f'--check: OK -- rebuild is byte-identical to '
-              f'specs_v16/switchfix.json ({len(blob)} B blob, sha256 '
-              f'{blob_sha[:16]}…)')
+              f'specs_v16/switchfix.json ({len(blob)} B blob '
+              f'({text_size} B text + {len(blob) - text_size} B data), '
+              f'sha256 {blob_sha[:16]}…)')
         return
 
     SPECS_DIR.mkdir(exist_ok=True)
@@ -369,57 +545,89 @@ def main() -> None:
                   'port/mods/src/switchfix/build.py from the hand-asmed '
                   'switchfix.s hook (m68k-linux-gnu-as -mcpu=5475, linked '
                   'at 0x467F0000). The sample->native machine-switch '
-                  'display fix: the machine setter\'s change path '
+                  'display fix, REVISED mechanism 2027-01-01 (defer the '
+                  'completion past the graft): the stock page completion '
+                  'is mutation-driven, and the shipped prune-at-switch-'
+                  'time hook left the page PARTIAL (early prune steals '
+                  'the completion trigger -- root cause pinned by the '
+                  'probe_trace_completion/probe_trace_draw/probe_objid/'
+                  'probe_trigger probes; owner approved the revision, '
+                  '~/IA/build/v16-debug/'
+                  'MECHANISM-REVISION-v1.6-switchfix.md). Two edit '
+                  'sites: (1) the machine setter\'s change path '
                   '(0x4004CC9A, the R028 sampler_machine_persist graft '
                   'jsr -- Task 1 Ruling 3: the design doc\'s 0x4004CCA6 '
-                  'site is dead code on the parent and its bsr encoding '
-                  'is out of range) is retargeted to the hook, which on a '
-                  'sample->native switch (old>=5, new<5) marks the stale '
-                  'current page-list entry removable and runs the stock '
-                  'prune FUN_4011DA00(0x44670630) -- the page round-trip '
-                  'recovery replayed at switch time -- then tail-jumps to '
-                  'the graft. Guard bytes are sourced, not typed: site + '
-                  'the three defer tails verified against the R028 '
-                  'expanded projection (the tails\' post-plockfix value '
-                  'equals the parent\'s stock bytes -- plockfix reverts '
-                  'sampfix\'s redirect to stock); the trampoline + Fix B '
-                  'pins read from plockfix.json\'s guards (sha-pinned in '
+                  'site is dead code on the parent) is retargeted to the '
+                  'setter hook, which on s2n (old>=5, new<5) sets a '
+                  'pending flag (one .data word, zero at boot, '
+                  'copier-restored) and tail-jumps to the graft '
+                  'UNCHANGED; (2) the UI-loop presentation adapter '
+                  'FUN_4002E4EE (0x4002E4EE, dereferences its argument '
+                  'and tail-branches to the presenter FUN_4002E322) is '
+                  'retargeted to the hook\'s trampoline, which every UI '
+                  'frame checks the flag and -- when set -- clears it '
+                  '(belt-and-braces guard; the completion\'s own rebuild '
+                  'calls the presenter directly, never through the '
+                  'adapter) and runs the mark+prune '
+                  'FUN_4011DA00(0x44670630) AFTER the graft\'s '
+                  'refresh+notify. Site redirect 2027-01-01: the '
+                  'original candidate FUN_401250D0 (0x401250D0) is '
+                  'never called in the UI flow (probe_sites: FRAME=0 '
+                  'across every phase; its only xref is a callback-table '
+                  'DATA entry). Guard bytes are '
+                  'sourced, not typed: both sites + the three defer tails '
+                  'verified against the R028 expanded projection (the '
+                  'tails\' post-plockfix value equals the parent\'s '
+                  'stock bytes); the trampoline + Fix B pins read from '
+                  'plockfix.json\'s guards (sha-pinned in '
                   'specs_v14/SOURCE.json), cross-checked against '
                   'sampfix.json\'s edits (sha-pinned in '
                   'specs_v11/SOURCE.json). Page-list parent anchor '
                   '0x44670630 verified identical on the r028/v14/v15 '
-                  'twins (~/IA/build/v16-debug/probe_parent.py, '
-                  '2026-12-31); the mark+prune mechanism proven in the '
-                  'emulator (probe_fix.py, 2026-12-31).'),
+                  'twins (probe_parent.py, 2026-12-31); the mark+prune '
+                  'body proven in the emulator (probe_fix.py, '
+                  '2026-12-31).'),
         'files': {
             'switchfix.json': {
                 'sha256': sha,
                 'blob_sha256': blob_sha,
-                'source': ('switchfix.s (hand-asmed m68k, one global '
-                           f'{HOOK}) assembled with .toolchain/bin/'
-                           'm68k-linux-gnu-as -mcpu=5475, linked '
-                           '-Ttext=0x467F0000 -e switchfix_hook; blob '
-                           f'{len(blob)} B, dual-decoder round-trip '
-                           'verified (.toolchain 2.43.1 + PATH '
+                'source': ('switchfix.s (hand-asmed m68k; globals '
+                           f'{HOOK} + {TRAMPOLINE}, .data '
+                           'pending flag) assembled with '
+                           '.toolchain/bin/m68k-linux-gnu-as -mcpu=5475, '
+                           'linked with an explicit contiguous linker '
+                           'script (.text then .data from 0x467F0000) '
+                           f'-e {HOOK}; blob {len(blob)} B '
+                           f'({text_size} B text + '
+                           f'{len(blob) - text_size} B zero .data), '
+                           'dual-decoder round-trip verified '
+                           '(.toolchain 2.43.1 + PATH '
                            'm68k-linux-gnu-objdump, m68k:cfv4e, '
-                           'contiguous coverage, no FPU, no .bss, entry '
-                           '== 0x467F0000); the edit retargets the '
-                           'parent\'s live graft jsr (4eb947acfd68) to '
-                           'the hook (4eb9467f0000); guards: site + tails '
-                           'vs the parent (a91fcb8d…), trampoline/Fix B '
-                           'from plockfix.json guards x sampfix.json '
-                           'edits (three-way agreement)'),
+                           'contiguous text coverage, no FPU, no .bss, '
+                           'entry == 0x467F0000, .data word verified '
+                           'zero); the edits retarget the parent\'s '
+                           'live graft jsr (4eb947acfd68) to the setter '
+                           'hook (4eb9467f0000) and the presentation '
+                           'adapter\'s first two instructions '
+                           '(206f00042050) to the trampoline; '
+                           'guards: both sites + tails vs the parent '
+                           '(a91fcb8d…), trampoline/Fix B from '
+                           'plockfix.json guards x sampfix.json edits '
+                           '(three-way agreement)'),
             },
         },
     }
     (SPECS_DIR / 'SOURCE.json').write_text(json.dumps(source, indent=2) + '\n')
 
     print(f'spec written: {SPECS_DIR / "switchfix.json"}')
-    print(f'  blob: {len(blob)} B at 0x{BASE:08X} (sha256 {blob_sha[:16]}…)')
+    print(f'  blob: {len(blob)} B at 0x{BASE:08X} '
+          f'({text_size} B text + {len(blob) - text_size} B zero .data '
+          f'(sha256 {blob_sha[:16]}…))')
     print(f'  instructions: {len(seq)} (both decoders agree)')
-    e = spec['edits'][0]
-    print(f'  edit: 0x{e["va"]:08X} {e["stock"]} -> {e["new"]} '
-          f'(jsr {HOOK} @ 0x{BASE:08X})')
+    for e in spec['edits']:
+        op = {'4eb9': 'jsr', '4ef9': 'jmp'}.get(e['new'][:4], e['new'][:4])
+        print(f'  edit: 0x{e["va"]:08X} {e["stock"]} -> {e["new"]} '
+              f'({op} 0x{int(e["new"][4:], 16):08X})')
     for g in spec['guards']:
         print(f'  guard: 0x{g["va"]:08X} {g["bytes"]}')
 

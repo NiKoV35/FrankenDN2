@@ -3,9 +3,11 @@
   "stock_length": 3841984,
   "code": {
     "va": 1182728192,
-    "blob": "0c82000000056c400c86000000056d382f0841f9446706302028001c226800147e1022090c81440000006d1a0c81480000006c12b28067160c814467064467062251538766dc205f4ef947acfd682269000820090c80440000006dea0c80480000006ce22229002c2e3c44670630b28766d4137c000100302f084eb94011da00588f60c2",
+    "blob": "0c82000000056c100c86000000056d08700123c0467f00b44ef947acfd682039467f00b4674242b9467f00b42f0a2f0741f9446706302028001c226800147e1022090c81440000006d1a0c81480000006c12b28067140c814467064467062251538766dc2e1f245f4e752269000820090c80440000006dec0c80480000006ce42229002c2e3c44670630b28766d6137c000100302f084eb94011da00588f60c44eb9467f001e206f000420504ef94002e4f4000000000000",
     "labels": {
-      "switchfix_hook": 1182728192
+      "switchfix_hook": 1182728192,
+      "switchfix_trampoline": 1182728352,
+      "switchfix_frame_hook": 1182728222
     }
   },
   "edits": [
@@ -13,13 +15,23 @@
       "va": 1074056346,
       "stock": "4eb947acfd68",
       "new": "4eb9467f0000",
-      "what": "switchfix: machine-setter change path (0x4004CC9A) jsr 0x47ACFD68 (R028 sampler_machine_persist graft) -> jsr switchfix_hook (0x467F0000) -- on a sample->native switch (old>=5, new<5) mark the stale current page-list entry removable (entry+0x30:=1) and run the stock prune FUN_4011DA00(0x44670630), the page round-trip recovery replayed at switch time, then tail-jmp to the graft, which runs the stock change path (refresh + notify) unchanged; every guard mismatch and every other switch direction falls straight through to the graft"
+      "what": "switchfix: machine-setter change path (0x4004CC9A) jsr 0x47ACFD68 (R028 sampler_machine_persist graft) -> jsr switchfix_hook (0x467f0000) -- on a sample->native switch (old>=5, new<5) set the pending flag and tail-jmp to the graft, which runs the stock change path (refresh + notify) unchanged; every guard mismatch and every other switch direction falls straight through to the graft"
+    },
+    {
+      "va": 1073931502,
+      "stock": "206f00042050",
+      "new": "4ef9467f00a0",
+      "what": "switchfix: UI-loop presentation adapter FUN_4002E4EE entry (0x4002E4EE, movea.l (0x4,SP),A0 + movea.l (A0),A0; the thunk tail-branches to the presenter FUN_4002E322) -> jmp switchfix_trampoline (0x467f00a0) -- every UI frame, if the pending flag is set (an s2n switch armed it), clear it and run the mark+prune on the page-view list (FUN_4011DA00(0x44670630)) AFTER the graft's refresh+notify, so the completion repaints from ready view state; the completion's own rebuild calls the presenter directly, never through this adapter, so it cannot re-enter; the trampoline replays the two displaced instructions and jumps into the adapter (a jmp, not a jsr -- see the SITES note above)"
     }
   ],
   "guards": [
     {
       "va": 1074056346,
       "bytes": "4eb947acfd68"
+    },
+    {
+      "va": 1073931502,
+      "bytes": "206f00042050"
     },
     {
       "va": 1074155532,

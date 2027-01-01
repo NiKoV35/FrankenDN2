@@ -1,7 +1,11 @@
 """V1.6 stage contracts -- the V1.5 set + switchfix (the sample-to-native
-machine-switch display fix: one 6-byte jsr retarget of the setter's change
-branch at 0x4004CC9A onto a chunk-RAM hook that replays the stock page-list
-prune before the refresh, stamp V1.6).
+machine-switch display fix: two 6-byte retargets -- the setter's change
+branch at 0x4004CC9A onto the chunk-RAM setter hook (on sample->native it
+arms a pending flag and tail-jumps the R028 graft unchanged) and the UI
+loop's presentation adapter at 0x4002E4EE onto the frame hook's trampoline
+(a jmp, not a jsr -- see test_switchfix_edit_and_blob)
+(the deferred mark+prune completion, on the next frame after the graft's
+refresh+notify), stamp V1.6).
 
 Synthetic class (always runs): argument-refusal paths of
 ``build(v16=True, ...)``, including the v11/v12/v13/v14/v15 pairwise
@@ -88,6 +92,17 @@ RESERVATION_V16 = 160
 SITE_VA = 1074056346                                   # 0x4004CC9A
 SITE_NEW = '4eb9467f0000'                              # jsr switchfix_hook
 HOOK_VA = 0x467F0000
+
+# The frame site (redirect 2027-01-01): the UI loop's presentation adapter
+# FUN_4002E4EE at 0x4002E4EE -- its first two instructions (6 bytes) are
+# replaced with a JMP onto the chunk-RAM trampoline, which runs the frame
+# hook (the deferred mark+prune completion) and replays them. A jmp, not a
+# jsr: the trampoline reads (0x4,SP) and ends in `jmp FRAME_RET`, so it must
+# be entered without pushing a return address. The original
+# candidate FUN_401250D0 (0x401250D0) is dead in the UI flow (probe_sites:
+# FRAME=0 across every phase; its only xref is a callback-table DATA entry).
+FRAME_SITE_VA = 1073931502                             # 0x4002E4EE
+FRAME_SITE_STOCK = '206f00042050'
 
 # The p-lock fix's byte-level contract (carried from tests/test_v14_stage.py
 # / tests/test_v15_stage.py: V1.6 inherits the V1.4 set, so these bytes must
@@ -204,7 +219,7 @@ class V16StageRealParent(unittest.TestCase):
         self.assertEqual(switchfix['dst_va'], '0x467f0000')
         spec = v16_specs.load('switchfix')
         blob = bytes.fromhex(spec['code']['blob'])
-        self.assertEqual(len(blob), 132)
+        self.assertEqual(len(blob), 184)
         self.assertEqual(switchfix['bytes'], len(blob))
         self.assertEqual(switchfix['sha256'], hashlib.sha256(blob).hexdigest())
 
@@ -318,7 +333,23 @@ class V16StageRealParent(unittest.TestCase):
         self.assertEqual(self.intended[off:off + 6].hex(), SITE_NEW,
                          'the setter change branch was not retargeted onto '
                          'the switchfix hook')
-        # The spec's complete 132 B blob appears verbatim at its placed src
+        # The frame site (redirect 2027-01-01): the presentation adapter's
+        # first two instructions -> JMP the trampoline (the linker's
+        # placement, from the spec's labels -- never assumed to be BASE).
+        # A jmp, not a jsr: the trampoline replays the adapter's
+        # (0x4,SP)-reading prologue and ends in `jmp FRAME_RET`, so it must
+        # be entered without pushing a return address (a jsr would shift the
+        # stack the replay depends on -- the 2027-01-01 boot-hang root
+        # cause).
+        self.assertEqual(int(spec['edits'][1]['va']), FRAME_SITE_VA)
+        self.assertEqual(spec['edits'][1]['stock'], FRAME_SITE_STOCK)
+        tramp = spec['code']['labels']['switchfix_trampoline']
+        self.assertEqual(spec['edits'][1]['new'], '4ef9%08x' % tramp)
+        off = FRAME_SITE_VA - BASE
+        self.assertEqual(self.intended[off:off + 6].hex(), '4ef9%08x' % tramp,
+                         'the presentation adapter was not retargeted onto '
+                         'the switchfix trampoline')
+        # The spec's complete 184 B blob appears verbatim at its placed src
         # VA, and 0x467F0000 -- the hook's runtime VA -- rides in the
         # copier's extent table (the dst is a runtime VA, outside the
         # image's range, so the table entry is where it is pinned in the
