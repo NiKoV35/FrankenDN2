@@ -137,44 +137,6 @@ playable samples through Transfer after installation.
 The [sample guide](docs/samples.md) covers backups, confirmation, loading,
 preview and troubleshooting in detail.
 
-## What you get
-
-### Six sample Machines
-
-| Machine | Main purpose |
-| --- | --- |
-| **ONESHOT** | Direct sample playback for drum hits, pitched sounds and loops. |
-| **WERP** | Tempo-following playback with segment size and segment-mode controls. |
-| **STRETCH** | Granular time stretching with pitch control. |
-| **REPITCH** | Tempo matching through playback-rate and pitch changes. |
-| **GRID** | Divide a sample into evenly spaced slices for rhythmic rearrangement. |
-| **SLICE** | Play and edit individual slice boundaries within a sample. |
-
-The sample Machines share the DN2 with **FM TONE, WAVETONE, FM DRUM and
-SWARMER**, using the instrument's existing voice-allocation controls.
-
-- **Mono and stereo samples**, chromatic keyboard playing and live playback
-  controls, including tuning, loop position, length and sample level.
-- **Waveform views and DT2 parameter graphics**, with sample browsing from SYN
-  and a separate Sample Manager.
-- **Slice editing and performance:** editable boundaries, slice-grid creation,
-  linear/random slice locks and **SLICES trig mode** for GRID/SLICE.
-- **DN2 sequencing and modulation integration**, including parameter locks and
-  the existing voice-allocation controls.
-- **Recording and resampling**, with source selection, normalization, trimming,
-  auditioning, saving to +Drive and optional track assignment.
-- **Class-compliant USB audio:** the main mix, all 16 stereo tracks, three stereo
-  effect returns and physical inputs available to the computer separately.
-
-### SEM filter
-
-armio/dn2-dt2-firmware-research R027 adds **SEM** to every track's filter list, next to the stock filters. It
-follows Faust's Oberheim SEM-style state-variable model: **TYPE 0** low-pass,
-**63** notch, **126** high-pass, smooth blends in between, and **127** band-pass.
-FREQ, RESO, the filter envelope, keytracking and modulation work as on the stock
-filters. SEM is available on every Machine. The FILTER page draws SEM's computed response and shows LP · NOTCH · HP
-on the TYPE control. See the [SEM filter guide](docs/sem-filter.md).
-
 ## Getting around
 
 From a normal track page, plain **VOICE** cycles through three views:
