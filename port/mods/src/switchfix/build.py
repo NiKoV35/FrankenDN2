@@ -31,23 +31,37 @@ detours into the chunk at 0x467F0000 -- site 1 a jsr to the setter hook
    entered without pushing a return address -- a jsr would shift the
    stack the replay depends on, the 2027-01-01 boot-hang root cause.)
    The trampoline runs the frame
-   hook first: every UI frame, if the pending flag is set, it clears it
-   (belt-and-braces guard) and runs the mark+prune on the page-view
-   list -- now AFTER the graft's refresh+notify, so the completion
-   repaints from ready view state. (Site redirect 2027-01-01: the
+   hook first: every UI frame, if the pending flag is set, the hook
+   checks whether the page-view list's current entry is still the one
+   snapshotted at the switch (the machine-menu view while the menu flow
+   is up). While it is, the hook waits -- the list is untouched and
+   stock keeps drawing the menu. Once the menu has left (stock's YES#2
+   dismiss path or any navigation that moves current), the hook clears
+   the flag (belt-and-braces guard) and calls vtable[6](entry, parent,
+   head) on the NEW current entry -- the view-initialise/reload call
+   the stock MUT/add completion fires -- so the parameter page's buffer
+   is re-read before the frame draws. (Site redirect 2027-01-01: the
    original candidate FUN_401250D0 at 0x401250D0 is never called in the
    UI flow -- probe_sites counts FRAME=0 across every phase; its only
    xref is a callback-table DATA entry -- while the adapter fires every
    frame.)
 
-This is the mechanism REVISED 2027-01-01 after the Task-11 twin test
-showed the shipped prune-at-switch-time hook leaves the page PARTIAL:
-the stock page completion is MUTATION-driven, and the early prune
-steals the mutation the completion needs to fire (root cause pinned by
+This is the 2-CLICK variant (owner ruling 2027-01-01), the third
+mechanism: trial v1 (572ff60, prune-only) fixed the list but left the
+content needing a round trip (the stock completion is MUTATION-driven
+and the early prune stole its trigger -- root cause pinned by
 ~/IA/build/v16-debug/probe_trace_completion.py / probe_trace_draw.py /
-probe_objid.py / probe_trigger.py; the owner approved the deferred
-mechanism -- ~/IA/build/v16-debug/
-MECHANISM-REVISION-v1.6-switchfix.md).
+probe_objid.py / probe_trigger.py); trial v2 (4440545, prune + direct
+vtable[6]) fixed the content on hardware but collapsed stock's 2-YES
+flow to 1 click by pruning the menu view away. The owner ruled: keep
+stock's 2-click flow (YES#1 commits, the menu stays; YES#2 dismisses)
+AND load the parameter content -- so the reload now WAITS for the menu
+to leave the current slot instead of pruning it. The fire context is
+trial v2's proven one (adapter frame context, list lock not held,
+current = the parameter view, direct vtable[6]); the vtable[6] chain's
+5x list-lock re-entrancy hangs the UI task IN THE EMULATOR but not on
+hardware (trial v2's owner retest: no freeze) -- this variant is
+hardware-verified, the emulator gates boot + UI-alive + hook-fire only.
 
 The checks, in the order they run:
 
@@ -70,9 +84,9 @@ The checks, in the order they run:
    ``.toolchain`` 2.43.1 and the PATH one (the standing two-decoder
    lesson) -- with full contiguous coverage under the ``m68k:cfv4e``
    machine model; the first instruction is the hook's first
-   (``cmpil``, the condition test); the trailing ``.data`` word
-   (the pending flag) is verified zero-filled in the image (the
-   copier-restored zero the flag must boot at);
+   (``cmpil``, the condition test); the trailing ``.data`` words (the
+   pending flag + the menu-entry snapshot) are verified zero-filled in
+   the image (the copier-restored zeros they must boot at);
 6. each edit replaces exactly as long as the stock it replaces (apply's
    rule).
 
@@ -132,9 +146,13 @@ SECTIONS
 #      which on s2n arms the pending flag and tail-jumps to the graft;
 #   2. the UI loop's presentation adapter FUN_4002E4EE (0x4002E4EE, a thunk
 #      that dereferences its argument and tail-branches to the presenter
-#      FUN_4002E322) -- retargeted to the frame hook's trampoline, which on
-#      the next frame runs the deferred mark+prune (after the graft's
-#      refresh+notify). The original candidate FUN_401250D0 (0x401250D0) is
+#      FUN_4002E322) -- retargeted to the frame hook's trampoline, which
+#      every UI frame checks the flag: while the list's current entry is
+#      still the one snapshotted at the switch (the machine menu, while
+#      the menu flow is up) the hook waits -- the list is untouched and
+#      stock's 2-click flow is preserved; once the menu has left, the
+#      hook reloads the new current entry with vtable[6](entry, parent,
+#      head). The original candidate FUN_401250D0 (0x401250D0) is
 #      dead in the UI flow (probe_sites: FRAME=0 across every phase; its
 #      only xref is a callback-table DATA entry) -- redirect 2027-01-01.
 # The detour target is the LINKED address of the site's target symbol,
@@ -160,11 +178,15 @@ SITES = [
      "(0x4002E4EE, movea.l (0x4,SP),A0 + movea.l (A0),A0; the thunk "
      "tail-branches to the presenter FUN_4002E322) -> jmp "
      "switchfix_trampoline ({target:#010x}) -- every UI frame, if the "
-     "pending flag is set (an s2n switch armed it), clear it and run the "
-     "mark+prune on the page-view list (FUN_4011DA00(0x44670630)) AFTER "
-     "the graft's refresh+notify, so the completion repaints from ready "
-     "view state; the completion's own rebuild calls the presenter "
-     "directly, never through this adapter, so it cannot re-enter; the "
+     "pending flag is set (an s2n switch armed it), check whether the "
+     "page-view list's current entry is still the one snapshotted at "
+     "the switch (the machine-menu view while the menu flow is up): "
+     "while it is, wait -- the list is untouched and stock's 2-YES "
+     "flow is preserved (YES#1 commits, YES#2 dismisses); once the "
+     "menu has left, clear the flag and reload the new current entry "
+     "with vtable[6](entry, parent, head) -- the view-initialise/"
+     "reload call the stock MUT/add completion fires -- so the "
+     "parameter page's buffer is re-read before the frame draws; the "
      "trampoline replays the two displaced instructions and jumps into "
      "the adapter (a jmp, not a jsr -- see the SITES note above)",
      '4ef9'),
@@ -411,28 +433,36 @@ def assemble() -> tuple[bytes, int, dict]:
             refuse(f'extracted image is {len(blob)} B, past __image_end '
                    f'({blob_len} B)')
         blob += bytes(blob_len - len(blob))   # pad to __image_end
-        # The text size: from BASE to the start of .data (the pending-flag
-        # word). Read the .data section's address from readelf -S.
+        # The text size: the .text section's OWN size from readelf -S --
+        # never data_va - BASE: ALIGN(4) may pad the gap between .text and
+        # .data (the 2-click variant's text is 222 B, padded to 224), and
+        # the disassembly-coverage check must see the code's true extent.
+        # The pad bytes are zero and ride along with the .data-zero check.
         r = subprocess.run([str(BIN / 'm68k-linux-gnu-readelf'), '-S', str(elf)],
                            capture_output=True, text=True, errors='replace')
         if r.returncode:
             refuse(f'readelf -S failed: {r.stderr.strip()[:400]}')
+        text_size = None
         data_va = None
         for ln in r.stdout.splitlines():
             parts = ln.split()
-            # readelf -S line: "[  2] .data PROGBITS <addr> <off> <size> ..."
-            # -- "[  2]" splits into two tokens ('[' and '2]'), so the name
-            # is parts[2] and the Addr column is parts[4]. Match the bare
-            # section name in its own token (never .data.*).
-            if (len(parts) >= 5 and parts[2] == '.data'
-                    and parts[1].endswith(']')):
-                data_va = int(parts[4], 16)   # the Addr column
-                break
+            # readelf -S line: "[  1] .text PROGBITS <addr> <off> <size> ..."
+            # -- "[  1]" splits into two tokens ('[' and '1]'), so the name
+            # is parts[2], the Addr column parts[4] and the Size column
+            # parts[6]. Match the bare section name in its own token
+            # (never .text.*/.data.*).
+            if len(parts) >= 7 and parts[1].endswith(']'):
+                if parts[2] == '.text':
+                    text_size = int(parts[6], 16)   # the Size column
+                elif parts[2] == '.data':
+                    data_va = int(parts[4], 16)     # the Addr column
+        if text_size is None:
+            refuse('.text section not found in the link')
         if data_va is None:
             refuse('.data section not found in the link')
-        text_size = data_va - BASE
-        if text_size <= 0 or text_size >= len(blob):
-            refuse(f'text_size {text_size} out of range (blob {len(blob)} B)')
+        if text_size <= 0 or text_size > data_va - BASE:
+            refuse(f'text_size {text_size} out of range (blob {len(blob)} B, '
+                   f'.data at +{data_va - BASE:#x})')
     if not blob:
         refuse('the blob is empty')
     if len(blob) > 4096:
@@ -464,13 +494,14 @@ def check_blob(blob: bytes, text_size: int) -> list[tuple[int, str]]:
         refuse(f'the blob does not start at {HOOK}: first instruction '
                f'{seq_a[0][1] if seq_a else "<none>"!r}, expected cmpil '
                '(the condition test)')
-    # The .data word (the pending flag) must be zero in the image -- the
-    # copier restores it every boot.
+    # The bytes past the text (the ALIGN pad + the .data words -- the
+    # pending flag and the menu snapshot) must be zero in the image --
+    # the copier restores them every boot.
     data = blob[text_size:]
     if data != bytes(len(data)):
-        refuse(f'the .data word is not zero in the image: {data.hex()} -- '
-               'the pending-flag initializer did not land as the copier '
-               'expects')
+        refuse(f'the .data region is not zero in the image: {data.hex()} -- '
+               'the pending-flag/snapshot initializer did not land as the '
+               'copier expects')
     fpu = [f'0x{BASE + sum(n for n, _ in seq_a[:i]):08X} {m}'
            for i, (_, m) in enumerate(seq_a) if m.startswith('f')]
     if fpu:
@@ -545,32 +576,48 @@ def main() -> None:
                   'port/mods/src/switchfix/build.py from the hand-asmed '
                   'switchfix.s hook (m68k-linux-gnu-as -mcpu=5475, linked '
                   'at 0x467F0000). The sample->native machine-switch '
-                  'display fix, REVISED mechanism 2027-01-01 (defer the '
-                  'completion past the graft): the stock page completion '
-                  'is mutation-driven, and the shipped prune-at-switch-'
-                  'time hook left the page PARTIAL (early prune steals '
-                  'the completion trigger -- root cause pinned by the '
-                  'probe_trace_completion/probe_trace_draw/probe_objid/'
-                  'probe_trigger probes; owner approved the revision, '
-                  '~/IA/build/v16-debug/'
-                  'MECHANISM-REVISION-v1.6-switchfix.md). Two edit '
+                  'display fix, 2-CLICK variant (owner ruling '
+                  '2027-01-01, third mechanism): trial v1 (572ff60, '
+                  'prune-only) fixed the list but the content still '
+                  'needed a round trip (the stock completion is '
+                  'mutation-driven; the early prune stole its trigger -- '
+                  'root cause pinned by the probe_trace_completion/'
+                  'probe_trace_draw/probe_objid/probe_trigger probes); '
+                  'trial v2 (4440545, prune + direct vtable[6]) fixed '
+                  'the content on hardware but collapsed stock\'s 2-YES '
+                  'flow to 1 click by pruning the menu view away -- so '
+                  'this variant keeps the menu in the list (stock\'s '
+                  'flow: YES#1 commits, YES#2 dismisses) and WAITS for '
+                  'the menu to leave before reloading. Two edit '
                   'sites: (1) the machine setter\'s change path '
                   '(0x4004CC9A, the R028 sampler_machine_persist graft '
                   'jsr -- Task 1 Ruling 3: the design doc\'s 0x4004CCA6 '
                   'site is dead code on the parent) is retargeted to the '
-                  'setter hook, which on s2n (old>=5, new<5) sets a '
-                  'pending flag (one .data word, zero at boot, '
+                  'setter hook, which on s2n (old>=5, new<5) snapshots '
+                  'the current entry (the machine-menu view while the '
+                  'menu flow is up) into switchfix_menu, sets the '
+                  'pending flag (two .data words, zero at boot, '
                   'copier-restored) and tail-jumps to the graft '
                   'UNCHANGED; (2) the UI-loop presentation adapter '
                   'FUN_4002E4EE (0x4002E4EE, dereferences its argument '
                   'and tail-branches to the presenter FUN_4002E322) is '
                   'retargeted to the hook\'s trampoline, which every UI '
-                  'frame checks the flag and -- when set -- clears it '
-                  '(belt-and-braces guard; the completion\'s own rebuild '
-                  'calls the presenter directly, never through the '
-                  'adapter) and runs the mark+prune '
-                  'FUN_4011DA00(0x44670630) AFTER the graft\'s '
-                  'refresh+notify. Site redirect 2027-01-01: the '
+                  'frame checks the flag and -- when set -- waits while '
+                  'the list\'s current entry is still the snapshotted '
+                  'one, then (once the menu has left, stock\'s YES#2 '
+                  'dismiss path or any navigation) clears the flag '
+                  '(belt-and-braces guard) and reloads the new current '
+                  'entry with vtable[6](entry, parent, head), the '
+                  'view-initialise/reload call the stock MUT/add '
+                  'completion fires. The fire context is trial v2\'s '
+                  'hardware-proven one (adapter frame context, list '
+                  'lock not held, current = the parameter view, direct '
+                  'vtable[6]); the vtable[6] chain\'s 5x list-lock '
+                  're-entrancy hangs the UI task in the emulator but '
+                  'not on hardware (trial v2 owner retest 2027-01-01: '
+                  'no freeze) -- this variant is hardware-verified, the '
+                  'emulator gates boot + UI-alive + hook-fire only. '
+                  'Site redirect 2027-01-01: the '
                   'original candidate FUN_401250D0 (0x401250D0) is '
                   'never called in the UI flow (probe_sites: FRAME=0 '
                   'across every phase; its only xref is a callback-table '
@@ -584,16 +631,17 @@ def main() -> None:
                   'sampfix.json\'s edits (sha-pinned in '
                   'specs_v11/SOURCE.json). Page-list parent anchor '
                   '0x44670630 verified identical on the r028/v14/v15 '
-                  'twins (probe_parent.py, 2026-12-31); the mark+prune '
-                  'body proven in the emulator (probe_fix.py, '
-                  '2026-12-31).'),
+                  'twins (probe_parent.py, 2026-12-31); the list '
+                  'structure + walk body proven in the emulator '
+                  '(probe_fix.py, 2026-12-31).'),
         'files': {
             'switchfix.json': {
                 'sha256': sha,
                 'blob_sha256': blob_sha,
                 'source': ('switchfix.s (hand-asmed m68k; globals '
                            f'{HOOK} + {TRAMPOLINE}, .data '
-                           'pending flag) assembled with '
+                           'pending flag + menu-entry snapshot) '
+                           'assembled with '
                            '.toolchain/bin/m68k-linux-gnu-as -mcpu=5475, '
                            'linked with an explicit contiguous linker '
                            'script (.text then .data from 0x467F0000) '

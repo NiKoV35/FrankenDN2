@@ -219,7 +219,7 @@ class V16StageRealParent(unittest.TestCase):
         self.assertEqual(switchfix['dst_va'], '0x467f0000')
         spec = v16_specs.load('switchfix')
         blob = bytes.fromhex(spec['code']['blob'])
-        self.assertEqual(len(blob), 220)
+        self.assertEqual(len(blob), 232)
         self.assertEqual(switchfix['bytes'], len(blob))
         self.assertEqual(switchfix['sha256'], hashlib.sha256(blob).hexdigest())
 
@@ -349,12 +349,26 @@ class V16StageRealParent(unittest.TestCase):
         self.assertEqual(self.intended[off:off + 6].hex(), '4ef9%08x' % tramp,
                          'the presentation adapter was not retargeted onto '
                          'the switchfix trampoline')
-        # The spec's complete 184 B blob appears verbatim at its placed src
+        # The spec's complete blob appears verbatim at its placed src
         # VA, and 0x467F0000 -- the hook's runtime VA -- rides in the
         # copier's extent table (the dst is a runtime VA, outside the
         # image's range, so the table entry is where it is pinned in the
         # delivered bytes).
         blob = bytes.fromhex(spec['code']['blob'])
+        # The 2-click variant (owner ruling 2027-01-01): the completion
+        # must NOT prune the menu view -- the menu stays in the list
+        # (stock's 2-YES flow: YES#1 commits, YES#2 dismisses) and the
+        # parameter content reload fires vtable[6] on the new current
+        # view once the menu stops being current. So the blob must not
+        # carry the prune call (jsr FUN_4011DA00 = 4eb94011da00) and must
+        # keep the register-indirect reload call (jsr (%a3) = 4e93).
+        self.assertNotIn('4eb94011da00', blob.hex(),
+                         'the blob still calls the prune -- the 2-click '
+                         'variant must leave the menu view in the list')
+        self.assertIn('4e93', blob.hex(),
+                         'the blob lost the vtable[6] reload call '
+                         '(jsr (%a3)) -- the parameter content would '
+                         'never reload')
         entry = next(e for e in self.doc['chunk_map'] if e['id'] == 'switchfix')
         src = int(entry['src_va'], 16)
         off = src - BASE
