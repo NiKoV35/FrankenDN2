@@ -8,14 +8,16 @@ claim on the eventual site traces to a committed file (review focus #4:
 the sources section must tell the same story as ``THIRD_PARTY.md`` and
 the spec's verified donor list, pinned by ``tests/test_site_data.py``).
 No firmware, no network, no toolchain; deterministic output (sorted keys
-inside entries, fixed top-level order). The dropdown carries V1.5 and
-V1.6 (owner website pattern, settled for V1.6 on 2026-12-31 and
-confirmed 2027-01-01 -- ``SELECTABLE``: the confirmed release stays
-listed last -- the site's default -- the superseded predecessor first);
-their panels are the curated
-``PANELS`` entries mirroring the README's "What's in V1.6" table (owner
-rule 2026-12-31: the README keeps one current-release "What's in" section
-listing everything the release carries -- the older rows live inside it).
+inside entries, fixed top-level order). The dropdown carries ALL SEVEN
+releases V1.0-V1.6 (owner directive 2027-01-01: "add all releases ... in
+the dropdown list of the website"); the confirmed release V1.6 stays
+listed last -- app.js picks the last entry, the site's default, and the
+default build target since. Their panels are the curated ``PANELS``
+entries: the V1.4/V1.5/V1.6 rows mirror the README's "What's in" table
+(owner rule 2026-12-31: the README keeps one current-release "What's in"
+section listing everything the release carries -- the older rows live
+inside it); the V1.0-V1.3 panels are each release's own manifest truth
+(the per-release mods the release's manifest records).
 R027 is not a builds entry.
 """
 import argparse
@@ -31,18 +33,13 @@ BUILDS = (('V1.0', 'v1.0.json'), ('V1.1', 'v1.1d.json'),
           ('V1.2', 'v1.2.json'), ('V1.3', 'v1.3.json'),
           ('V1.4', 'v1.4.json'), ('V1.5', 'v1.5.json'),
           ('V1.6', 'v1.6.json'))
-# Selectable builds (owner website pattern, settled for V1.6 on
-# 2026-12-31: the newest rc joins the dropdown, the previous stays listed
-# first as the current hardware-confirmed release -- V1.5 first, V1.6 the
-# rc; V1.4 leaves per the replace-pattern of 2026-12-30, "replace the V1.3
-# with V1.4 on the website"). V1.6 was confirmed on hardware 2027-01-01
-# (the 2-click switchfix trial); app.js picks the last entry as the
-# default selection, so the site defaults to V1.6 -- the hardware-
-# confirmed release -- and the default build target is V1.6 too (switched
-# with the owner's confirmation, the cdc99e1 pattern). The other V1.x
-# manifests stay committed and their recipes stay staged (build_site.py);
-# re-enabling one is adding its id here and giving it a PANELS entry.
-SELECTABLE = ('V1.5', 'V1.6')
+# Selectable builds: ALL SEVEN (owner directive 2027-01-01: "add all
+# releases V1.0/V1.1/V1.2/V1.3/V1.4/V1.5/V1.6 in the dropdown list of the
+# website"). Order V1.0 -> V1.6: app.js picks the LAST entry as the
+# default selection, so V1.6 (hardware-confirmed 2027-01-01) stays the
+# site's default -- the same release as the default build target (the
+# cdc99e1 switch pattern). Every release carries a PANELS entry below.
+SELECTABLE = ('V1.0', 'V1.1', 'V1.2', 'V1.3', 'V1.4', 'V1.5', 'V1.6')
 # Labels are the build ids (owner: plain 'V1.1', no manifest-name
 # suffix); the map is kept for future exceptions.
 LABELS = {}
@@ -70,17 +67,20 @@ STATUS = {
 # (rendered as a linked chip); a base row's tag is a SOURCE_TAGS stage
 # label (rendered as a plain chip -- a stage, not a donor).
 SOURCE_TAGS = ('R028 base', 'R023–R027 research', 'R028 DSP')
-# The curated per-release panels: (name, summary, tag) rows -- the eight
-# base capabilities first, then the nine mods the release carries. The
-# V1.4 panel mirrors the V1.4 rows of the README's "What's in V1.5" table
-# verbatim minus its links (owner request 2026-12-30; owner rule
-# 2026-12-31: the README keeps one current-release "What's in" section,
-# so V1.4's rows live inside the V1.5 table); tests/test_site_data.py
-# pins the row order and the tag resolution. The V1.5 panel (owner
-# website directive 2026-12-30: V1.5 joins the dropdown) is the V1.4 rows
-# verbatim -- everything in V1.4 carries over byte-identical -- plus the
-# lfowaves row, mirroring that same table.
-_V14_ROWS = (
+# The curated per-release panels: (name, summary, tag) rows. The eight
+# base capabilities every V1.x panel carries first, then each release's
+# mods as named rows (tests/test_site_data.py pins every panel's row
+# order and tag resolution):
+#   V1.0 = base + sendloop + the four other dnfw mods;
+#   V1.1 = V1.0 + the three specs_v11 UI mods;
+#   V1.2 = V1.1 minus sendloop (the meter-lag fix, owner hardware A/B
+#          2026-12-28: "record meter is working fine");
+#   V1.3 = V1.2 + sysmeter (leading the mods, the V1.4+ panel convention);
+#   V1.4+ = the V1.4 panel -- the README's "What's in" rows verbatim minus
+#          their links (owner request 2026-12-30; owner rule 2026-12-31:
+#          the README keeps one current-release "What's in" section, so
+#          V1.4's rows live inside the current table).
+_BASE_ROWS = (
     ('Six sample Machines',
      'The Digitakt II sampler workflow on the DN2: ONESHOT, WERP, STRETCH, '
      'REPITCH, GRID and SLICE — mono and stereo samples, chromatic playing, '
@@ -118,56 +118,95 @@ _V14_ROWS = (
      'Sample Machines play back +12 dB hotter by default (R028\'s DSP '
      'section 7 patch).',
      'R028 DSP'),
-    ('sysmeter',
-     'The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold '
-     'on VOICE opens a CPU/RAM overlay — CPU load over the last half '
-     'second with a 3 s peak tick, and the main heap\'s used share — NO '
-     'closes it, page keys close and go on to stock, PLAY/STOP pass; every '
-     'other key and knob item is dropped while it is up; off after every '
-     'power-on. Reads the baseline\'s own CPU-accounting counters — no new '
-     'hooks on the audio path.',
-     'dn2-wishes'),
-    ('directjump',
-     'A pattern cued in the PTN view starts at the next step, from the '
-     'playing pattern\'s position — toggle with UP/DOWN in the PTN view, '
-     'saved with settings.',
-     'dnfw'),
-    ('midiarp',
-     'The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI '
-     'tracks and an arp-enabled MIDI track\'s notes play through the '
-     'arpeggiator, recorded as MIDI.',
-     'dnfw'),
-    ('reloadconfirm',
-     'Opt-in YES/NO confirmation before FUNC + NO reloads the pattern '
-     '(SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock '
-     'behavior).',
-     'dnfw'),
-    ('lfolength',
-     'The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle '
-     'from the start phase and hold the value they reached — on audio and '
-     'MIDI tracks.',
-     'dnfw'),
-    ('groupsep',
-     'A separator line between the DN2 and DT2 machine groups in the '
-     'machine list.',
-     'frankendn2-original'),
-    ('uileds',
-     'The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and '
-     'in bank selection.',
-     'frankendn2-original'),
-    ('sampfix',
-     'Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens '
-     'the context layer (all RAM samples and banks) on sample-based '
-     'Machines — before the fix it only scrolled the sample list.',
-     'frankendn2-original'),
-    ('plockfix',
-     'Parameter-lock display fix: the locked-value display persists while '
-     'a trig pad is held — before the fix the screen escaped back to the '
-     'default display on every parameter move while locking a trig (all '
-     'pages, all machines; introduced in the V1.1 line, fixed by reverting '
-     'sampfix\'s Fix A busy-clear).',
-     'frankendn2-original'),
 )
+# The mod rows, named by their donors.json id; each release's PANELS entry
+# composes them (the definition order below is the V1.4 panel's mod order,
+# with sendloop -- V1.0/V1.1-only -- slotted in at its lineage position).
+_SYSMETER_ROW = (
+    'sysmeter',
+    'The dn2-wishes SYSTEM METER port (CPU + RAM scope): a 2-second hold '
+    'on VOICE opens a CPU/RAM overlay — CPU load over the last half '
+    'second with a 3 s peak tick, and the main heap\'s used share — NO '
+    'closes it, page keys close and go on to stock, PLAY/STOP pass; every '
+    'other key and knob item is dropped while it is up; off after every '
+    'power-on. Reads the baseline\'s own CPU-accounting counters — no new '
+    'hooks on the audio path.',
+    'dn2-wishes',
+)
+_DIRECTJUMP_ROW = (
+    'directjump',
+    'A pattern cued in the PTN view starts at the next step, from the '
+    'playing pattern\'s position — toggle with UP/DOWN in the PTN view, '
+    'saved with settings.',
+    'dnfw',
+)
+_MIDIARP_ROW = (
+    'midiarp',
+    'The arpeggiator on MIDI tracks: the ARPEGGIATOR menu opens on MIDI '
+    'tracks and an arp-enabled MIDI track\'s notes play through the '
+    'arpeggiator, recorded as MIDI.',
+    'dnfw',
+)
+_RELOADCONFIRM_ROW = (
+    'reloadconfirm',
+    'Opt-in YES/NO confirmation before FUNC + NO reloads the pattern '
+    '(SETTINGS > PERSONALIZE > RELOAD CONFIRM; off by default — stock '
+    'behavior).',
+    'dnfw',
+)
+_LFOLLENGTH_ROW = (
+    'lfolength',
+    'The LFO ONE/HALF fix: those trig modes run one cycle / half a cycle '
+    'from the start phase and hold the value they reached — on audio and '
+    'MIDI tracks.',
+    'dnfw',
+)
+# The sendloop row (the V1.0/V1.1 panels): the first of V1.0's five dnfw
+# mods (releases/v1.0.json's per-mod entry; the address omitted as on the
+# other panel rows). sendloop left the lineage in V1.2 -- the meter-lag
+# fix.
+_SENDLOOP_ROW = (
+    'sendloop',
+    'The DSP frame send\'s copy loop rewritten in place: 4 instructions '
+    'per frame word instead of 7 (one 24-byte edit; no copier, no '
+    'chunks) — the ColdFire spends about 4 points of a frame less in the '
+    'audio interrupt, stopped and playing (dnfw measured on the unit '
+    '2026-11-15). No user-visible change.',
+    'dnfw',
+)
+_GROUPSEP_ROW = (
+    'groupsep',
+    'A separator line between the DN2 and DT2 machine groups in the '
+    'machine list.',
+    'frankendn2-original',
+)
+_UILEDS_ROW = (
+    'uileds',
+    'The [UP]/[DOWN] arrow LEDs light magenta in the PTN pattern view and '
+    'in bank selection.',
+    'frankendn2-original',
+)
+_SAMPFIX_ROW = (
+    'sampfix',
+    'Turn-SAMP context-layer fix: the first D-encoder turn on SAMP opens '
+    'the context layer (all RAM samples and banks) on sample-based '
+    'Machines — before the fix it only scrolled the sample list.',
+    'frankendn2-original',
+)
+_PLOCKFIX_ROW = (
+    'plockfix',
+    'Parameter-lock display fix: the locked-value display persists while '
+    'a trig pad is held — before the fix the screen escaped back to the '
+    'default display on every parameter move while locking a trig (all '
+    'pages, all machines; introduced in the V1.1 line, fixed by reverting '
+    'sampfix\'s Fix A busy-clear).',
+    'frankendn2-original',
+)
+# The V1.4 panel: the eight base rows then the nine mods, in this order --
+# byte-identical to the pre-refactor tuple.
+_V14_ROWS = _BASE_ROWS + (_SYSMETER_ROW, _DIRECTJUMP_ROW, _MIDIARP_ROW,
+                          _RELOADCONFIRM_ROW, _LFOLLENGTH_ROW, _GROUPSEP_ROW,
+                          _UILEDS_ROW, _SAMPFIX_ROW, _PLOCKFIX_ROW)
 # The lfowaves row (the V1.5 panel's addition): name/summary mirror the
 # README's "What's in" table row, minus links; tag: the dnfw donor.
 _LFOWAVES_ROW = (
@@ -194,11 +233,27 @@ _SWITCHFIX_ROW = (
     'Non-sample-to-native switches keep stock behavior exactly.',
     'frankendn2-original',
 )
-# The V1.5 panel: the V1.4 rows verbatim plus the lfowaves row --
-# everything in V1.4 carries over byte-identical. The V1.6 panel (owner
-# website pattern 2026-12-31): the V1.5 rows verbatim plus the switchfix
-# row, mirroring the README's "What's in V1.6" table.
+# The per-release panels (owner directive 2027-01-01: all seven releases
+# are selectable). V1.0/V1.1/V1.2/V1.3: each release's own manifest truth
+# -- releases/v1.0.json enumerates the five dnfw mods with sendloop first;
+# V1.1 adds the three specs_v11 UI mods; sendloop left the lineage in V1.2
+# (the meter-lag fix, owner hardware A/B 2026-12-28); V1.3 adds sysmeter,
+# leading the mods per the V1.4+ convention. V1.4/V1.5/V1.6 unchanged: the
+# V1.5 panel is the V1.4 rows verbatim plus the lfowaves row; the V1.6
+# panel (owner website pattern 2026-12-31) is the V1.5 rows verbatim plus
+# the switchfix row, mirroring the README's "What's in V1.6" table.
 PANELS = {
+    'V1.0': _BASE_ROWS + (_SENDLOOP_ROW, _DIRECTJUMP_ROW, _MIDIARP_ROW,
+                          _RELOADCONFIRM_ROW, _LFOLLENGTH_ROW),
+    'V1.1': _BASE_ROWS + (_SENDLOOP_ROW, _DIRECTJUMP_ROW, _MIDIARP_ROW,
+                          _RELOADCONFIRM_ROW, _LFOLLENGTH_ROW,
+                          _GROUPSEP_ROW, _UILEDS_ROW, _SAMPFIX_ROW),
+    'V1.2': _BASE_ROWS + (_DIRECTJUMP_ROW, _MIDIARP_ROW, _RELOADCONFIRM_ROW,
+                          _LFOLLENGTH_ROW, _GROUPSEP_ROW, _UILEDS_ROW,
+                          _SAMPFIX_ROW),
+    'V1.3': _BASE_ROWS + (_SYSMETER_ROW, _DIRECTJUMP_ROW, _MIDIARP_ROW,
+                          _RELOADCONFIRM_ROW, _LFOLLENGTH_ROW,
+                          _GROUPSEP_ROW, _UILEDS_ROW, _SAMPFIX_ROW),
     'V1.4': _V14_ROWS,
     'V1.5': _V14_ROWS + (_LFOWAVES_ROW,),
     'V1.6': _V14_ROWS + (_LFOWAVES_ROW, _SWITCHFIX_ROW),
@@ -238,7 +293,7 @@ def build_site_data(root: Path) -> dict:
     builds = []
     for build_id, manifest_name in BUILDS:
         if build_id not in SELECTABLE:
-            continue  # committed + staged, just not in the dropdown yet
+            continue  # a committed + staged release outside the dropdown
         manifest = json.loads((root / 'releases' / manifest_name).read_text())
         if manifest.get('build') != build_id:
             raise ValueError(

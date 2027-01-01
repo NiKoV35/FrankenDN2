@@ -7,19 +7,20 @@ library is required.
 
 1. Open the [FrankenDN2 site](https://nikov35.github.io/FrankenDN2/) — the
    repository's GitHub Pages site.
-2. Choose a release (V1.5, the current release, is selected by default),
+2. Choose a release (V1.6, the current release, is selected by default),
    select both OS files and click **Build firmware**.
 3. When verification finishes, download the `.syx` file.
 
-The dropdown offers **V1.4 and V1.5** — V1.5 the current release
-(hardware-confirmed 2026-12-31, owner: "everything is now ok with
-lfowaves") is selected by default (owner decision 2026-12-30: "replace the
-V1.3 with V1.4 on the website", extended the same day: "add the V1.5 in
-dropdown list"); the other V1.x manifests stay committed and their recipes
-stay staged, just not selectable. V1.5's feature panel lists every feature
-and mod the release carries — the eight base capabilities and the nine mods
-V1.4 had (byte-identical carry-over) plus the lfowaves row, with their
-sources and donors — mirroring the README's "What's in V1.5" table; the
+The dropdown offers **all seven releases V1.0–V1.6** (owner decision
+2027-01-01: "add all releases ... in the dropdown list of the website") —
+V1.6 the current release (hardware-confirmed 2027-01-01, the 2-click
+switchfix trial) is selected by default: the site picks the last entry, and
+V1.6 is also the default build target. Every release's feature panel lists
+every feature and mod the release carries, with their sources and donors —
+the V1.6 panel mirrors the README's "What's in V1.6" table (the eight base
+capabilities, the nine mods V1.4 had, the lfowaves and switchfix rows);
+the older releases' panels carry their own manifests' feature sets (V1.0
+and V1.1 include the sendloop row, which left the lineage in V1.2). The
 panel and the Sources & licences section render from the committed site
 data (`tools/build_site_data.py` generates it from the donor map, the
 release manifests and the curated panel constants).
@@ -87,20 +88,20 @@ can.
 
 1. The page renders dark and responsive; nav and sections follow design v2;
    the spinner CSS animates.
-2. The dropdown offers V1.4 + V1.5 (V1.5 selected by default), with the
-   right labels; the features panel lists all eighteen features and mods
-   (the README's "What's in V1.5" table); source/donor tags render (donor
-   chips link out).
+2. The dropdown offers all seven releases V1.0–V1.6 (V1.6 selected by
+   default), with the right labels; the features panel lists all nineteen
+   features and mods (the README's "What's in V1.6" table); source/donor
+   tags render (donor chips link out).
 3. **Wrong-file precheck**: pick a non-OS file or a stale OS → an immediate
    fail-fast message naming the file; no worker starts (pinned:
    `tools/test_ui_core.mjs` precheck cases).
-4. **Build V1.5** with `~/IA/Digitone_II_OS1.11.syx` +
+4. **Build V1.6** with `~/IA/Digitone_II_OS1.11.syx` +
    `~/IA/Digitakt_II_OS1.16.syx` → the progress card advances → download
-   `FrankenDN2_V1.5.syx`; its sha256 starts `86384f66…` (full value:
-   `releases/v1.5.json` → `outputs.sysex_sha256`). V1.0 (`66746b13…`),
-   V1.1 (`41c817b3…`), V1.2 (`aafebb2a…`), V1.3 (`6ee31b81…`) and R027
-   (`d7894e04…`) are out of the dropdown for now — exercise them through
-   their staged recipes only if the engine path is exercised.
+   `FrankenDN2_V1.6.syx`; its sha256 starts `d13ed7c2…` (full value:
+   `releases/v1.6.json` → `outputs.sysex_sha256`). All seven releases are
+   selectable; R027 (`d7894e04…`) stays out of the dropdown — a legacy
+   target (see above), exercised through its staged recipe only if the
+   engine path is exercised.
 5. Cancel mid-build → the spinner stops, the worker's message shows and the
    CTA re-enables — a stuck spinner reads as "still building" (pinned:
    `tools/test_ui_core.mjs` status-state cases).
