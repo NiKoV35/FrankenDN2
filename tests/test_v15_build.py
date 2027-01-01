@@ -125,13 +125,14 @@ class Wiring(unittest.TestCase):
         self.assertIn('required', completed.stderr)
         self.assertNotIn('invalid choice', completed.stderr)
 
-    def test_default_target_is_v15(self):
-        """V1.5 is the default --target as of the owner's hardware
-        confirmation (2026-12-31; the cdc99e1 pattern); pinned at the
-        argparse line so an accidental switch fails a test, not a
-        release."""
+    def test_default_moved_to_v16_v15_stays_available(self):
+        """V1.6 became the default --target on the owner's hardware
+        confirmation (2027-01-01; the cdc99e1 pattern); V1.5 stays
+        reproducible behind --target. Pinned at the argparse line so an
+        accidental switch or removal fails a test, not a release."""
         text = (ROOT / 'build.py').read_text()
-        self.assertIn("default='V1.5'", text)
+        self.assertIn("default='V1.6'", text)
+        self.assertIn("'V1.5', 'V1.6'", text)
 
 
 if __name__ == '__main__':

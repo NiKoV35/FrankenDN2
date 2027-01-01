@@ -8,8 +8,10 @@ vendored dnfw mods minus sendloop, the three specs_v11 UI mods, the
 specs_v13 sysmeter, the specs_v14 plockfix revert and the specs_v15
 lfowaves -- followed by ``specs_v16`` switchfix, the sample-to-native
 machine-switch display fix: one 6-byte jsr retarget of the setter's change
-branch at 0x4004CC9A onto a chunk-RAM hook that replays the stock page-list
-prune before the refresh), packages section 3 (the staged V1.6 MAIN) +
+branch at 0x4004CC9A onto a chunk-RAM hook that snapshots the machine-menu
+view at the switch and, once it has left the page-view list (stock's second
+press dismisses it), reloads the parameter page with the stock vtable[6]
+call -- stock's two-press menu flow preserved), packages section 3 (the staged V1.6 MAIN) +
 section 7 (R028's DSP ``ae315fc0...`` -- unchanged, no DSP-side work in
 V1.6) with the container tool, verifies every output against
 ``releases/v1.6.json``, and copies the syx to ``--out``.
@@ -23,9 +25,9 @@ and never touches the R0xx stage scripts or ``port/public-bank/build.py``
 (the only ``build.py`` change is the two-spot ``--target V1.6`` delegation
 that loads this module).
 
-V1.5 REMAINS the default --target until the owner's hardware confirmation of
-V1.6 (the cdc99e1 pattern -- the default switch is its own
-owner-confirmation commit, a future task).
+V1.6 IS the default --target since the owner's hardware confirmation
+(2027-01-01; the cdc99e1 pattern -- the default switch was its own
+owner-confirmation commit).
 
 Invoked from ``build.py --target V1.6``; ``build(args)`` returns the path
 of the copied syx. Stdlib only.

@@ -4,10 +4,10 @@ The chain's happy path is proved end-to-end by the gate rebuild (the packaged
 syx sha-matches releases/v1.6.json). These tests pin the refusals that must
 fire before any subprocess runs -- with temp files only, so they never depend
 on this machine's build inputs -- and the wiring itself: build.py accepts
---target V1.6 and dispatches it into port/mods/build_v16.py, while the
-default --target stays V1.5 until the owner's hardware confirmation of V1.6
-(the cdc99e1 pattern -- the default switch is its own owner-confirmation
-commit, a future task).
+--target V1.6 and dispatches it into port/mods/build_v16.py, and the
+default --target IS V1.6 since the owner's hardware confirmation
+(2027-01-01; the cdc99e1 pattern -- the default switch was its own
+owner-confirmation commit).
 """
 
 import importlib.util
@@ -125,13 +125,13 @@ class Wiring(unittest.TestCase):
         self.assertIn('required', completed.stderr)
         self.assertNotIn('invalid choice', completed.stderr)
 
-    def test_default_target_is_v15(self):
-        """The default --target STAYS V1.5 until the owner's hardware
-        confirmation of V1.6 (the cdc99e1 pattern -- the default switch is
-        its own owner-confirmation commit); pinned at the argparse line so
-        an accidental switch fails a test, not a release."""
+    def test_default_target_is_v16(self):
+        """V1.6 IS the default --target as of the owner's hardware
+        confirmation (2027-01-01; the cdc99e1 pattern); pinned at the
+        argparse line so an accidental switch fails a test, not a
+        release."""
         text = (ROOT / 'build.py').read_text()
-        self.assertIn("default='V1.5'", text)
+        self.assertIn("default='V1.6'", text)
 
 
 if __name__ == '__main__':
