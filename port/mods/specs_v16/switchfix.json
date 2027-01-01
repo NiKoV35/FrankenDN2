@@ -3,10 +3,10 @@
   "stock_length": 3841984,
   "code": {
     "va": 1182728192,
-    "blob": "0c82000000056c100c86000000056d08700123c0467f00b44ef947acfd682039467f00b4674242b9467f00b42f0a2f0741f9446706302028001c226800147e1022090c81440000006d1a0c81480000006c12b28067140c814467064467062251538766dc2e1f245f4e752269000820090c80440000006dec0c80480000006ce42229002c2e3c44670630b28766d6137c000100302f084eb94011da00588f60c44eb9467f001e206f000420504ef94002e4f4000000000000",
+    "blob": "0c82000000056c100c86000000056d08700123c0467f00d84ef947acfd682039467f00d8674242b9467f00d82f0a2f0741f9446706302028001c226800147e1022090c81440000006d1a0c81480000006c12b28067140c814467064467062251538766dc2e1f245f4e752269000820090c80440000006dec0c80480000006ce42229002c2e3c44670630b28766d6137c000100302f084eb94011da00588f207c446706302268001c22690008202800142451266a00182f002f082f094e934fef000c60a04eb9467f001e206f000420504ef94002e4f4000000000000",
     "labels": {
       "switchfix_hook": 1182728192,
-      "switchfix_trampoline": 1182728352,
+      "switchfix_trampoline": 1182728388,
       "switchfix_frame_hook": 1182728222
     }
   },
@@ -20,8 +20,8 @@
     {
       "va": 1073931502,
       "stock": "206f00042050",
-      "new": "4ef9467f00a0",
-      "what": "switchfix: UI-loop presentation adapter FUN_4002E4EE entry (0x4002E4EE, movea.l (0x4,SP),A0 + movea.l (A0),A0; the thunk tail-branches to the presenter FUN_4002E322) -> jmp switchfix_trampoline (0x467f00a0) -- every UI frame, if the pending flag is set (an s2n switch armed it), clear it and run the mark+prune on the page-view list (FUN_4011DA00(0x44670630)) AFTER the graft's refresh+notify, so the completion repaints from ready view state; the completion's own rebuild calls the presenter directly, never through this adapter, so it cannot re-enter; the trampoline replays the two displaced instructions and jumps into the adapter (a jmp, not a jsr -- see the SITES note above)"
+      "new": "4ef9467f00c4",
+      "what": "switchfix: UI-loop presentation adapter FUN_4002E4EE entry (0x4002E4EE, movea.l (0x4,SP),A0 + movea.l (A0),A0; the thunk tail-branches to the presenter FUN_4002E322) -> jmp switchfix_trampoline (0x467f00c4) -- every UI frame, if the pending flag is set (an s2n switch armed it), clear it and run the mark+prune on the page-view list (FUN_4011DA00(0x44670630)) AFTER the graft's refresh+notify, so the completion repaints from ready view state; the completion's own rebuild calls the presenter directly, never through this adapter, so it cannot re-enter; the trampoline replays the two displaced instructions and jumps into the adapter (a jmp, not a jsr -- see the SITES note above)"
     }
   ],
   "guards": [

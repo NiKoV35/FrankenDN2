@@ -219,7 +219,7 @@ class V16StageRealParent(unittest.TestCase):
         self.assertEqual(switchfix['dst_va'], '0x467f0000')
         spec = v16_specs.load('switchfix')
         blob = bytes.fromhex(spec['code']['blob'])
-        self.assertEqual(len(blob), 184)
+        self.assertEqual(len(blob), 220)
         self.assertEqual(switchfix['bytes'], len(blob))
         self.assertEqual(switchfix['sha256'], hashlib.sha256(blob).hexdigest())
 

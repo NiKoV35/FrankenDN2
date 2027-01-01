@@ -177,7 +177,26 @@ switchfix_frame_hook:
 	move.l  %a0, -(%sp)		/* push prune arg (parent)            */
 	jsr    PRUNE		/* FUN_4011DA00(parent): takes the page */
 	addq.l #4, %sp		/* lock itself, drops the stale entry, */
-	bra.s   .Lfdone		/* rebuilds, releases it               */
+	/* rebuilds, releases it */
+	/* NOW: reload the new current view and call vtable[6] to re-read its params */
+	move.l  #PARENT, %a0	/* A0 = parent (0x44670630) */
+	movea.l 0x1c(%a0), %a1	/* A1 = current node = parent+0x1c */
+	movea.l 0x8(%a1), %a1	/* A1 = entry = [current+8] */
+	/* Load head (sentinel) from parent+0x14 */
+	move.l  0x14(%a0), %d0	/* D0 = head = parent+0x14 */
+	/* Load the vtable pointer from the entry */
+	movea.l (%a1), %a2	/* A2 = vtable = [entry] */
+	/* Load the function pointer from vtable[6] (offset 0x18) */
+	movea.l 0x18(%a2), %a3	/* A3 = vtable[6] function pointer */
+	/* Push args in reverse order: head, parent, entry */
+	move.l  %d0, -(%sp)	/* push head */
+	move.l  %a0, -(%sp)	/* push parent */
+	move.l  %a1, -(%sp)	/* push entry */
+	/* Call vtable[6](entry, parent, head) */
+	jsr    (%a3)
+	/* Clean up the stack */
+	lea     12(%sp), %sp
+	bra.s   .Lfdone
 
 /* --- trampoline at 0x4002E4EE (the site's first 6 bytes) ---
  * The site's original first two instructions, replayed after the hook:
